@@ -6,7 +6,9 @@ from app.core.config import get_settings
 from app.core.security import (
     create_access_token,
     decode_access_token,
+    generate_refresh_token,
     hash_password,
+    hash_refresh_token,
     verify_password,
 )
 
@@ -74,3 +76,23 @@ def test_token_with_wrong_type_is_rejected():
 
 def test_malformed_token_is_rejected():
     assert decode_access_token("not-a-jwt") is None
+
+
+def test_generate_refresh_token_returns_token_and_its_hash():
+    token, token_hash = generate_refresh_token()
+
+    assert token != token_hash
+    assert token_hash == hash_refresh_token(token)
+    assert len(token_hash) == 64
+
+
+def test_generate_refresh_token_is_unique():
+    first, _ = generate_refresh_token()
+    second, _ = generate_refresh_token()
+
+    assert first != second
+
+
+def test_hash_refresh_token_is_deterministic():
+    assert hash_refresh_token("abc") == hash_refresh_token("abc")
+    assert hash_refresh_token("abc") != hash_refresh_token("abd")
