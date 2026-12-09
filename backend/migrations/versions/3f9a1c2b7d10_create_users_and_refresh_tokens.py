@@ -1,11 +1,3 @@
-"""create users and refresh_tokens tables
-
-Revision ID: 3f9a1c2b7d10
-Revises: 
-Create Date: 2026-12-09 00:00:00
-
-Написано вручну за моделями (без autogenerate, бо немає запущеної БД).
-"""
 from typing import Sequence, Union
 
 import sqlalchemy as sa
