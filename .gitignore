@@ -1,0 +1,32 @@
+# Environment and secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+npm-debug.log*
+
+# Docker
+docker-compose.override.yml
+pgdata/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+*.log
