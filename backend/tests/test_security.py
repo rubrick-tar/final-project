@@ -1,4 +1,14 @@
-from app.core.security import hash_password, verify_password
+from datetime import datetime, timedelta, timezone
+
+import jwt
+
+from app.core.config import get_settings
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
 
 
 def test_hash_password_does_not_store_plain_text():
@@ -26,3 +36,41 @@ def test_verify_password_rejects_wrong_password():
 
 def test_verify_password_returns_false_for_malformed_hash():
     assert verify_password("anything", "not-a-valid-hash") is False
+
+
+def test_access_token_roundtrip_returns_subject():
+    token = create_access_token("user-123")
+
+    assert decode_access_token(token) == "user-123"
+
+
+def test_expired_access_token_is_rejected():
+    token = create_access_token("user-123", expires_delta=timedelta(seconds=-1))
+
+    assert decode_access_token(token) is None
+
+
+def test_access_token_signed_with_other_secret_is_rejected():
+    settings = get_settings()
+    forged = jwt.encode(
+        {"sub": "user-123", "type": "access", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+        "another-secret-key-with-at-least-32-bytes",
+        algorithm=settings.jwt_algorithm,
+    )
+
+    assert decode_access_token(forged) is None
+
+
+def test_token_with_wrong_type_is_rejected():
+    settings = get_settings()
+    token = jwt.encode(
+        {"sub": "user-123", "type": "refresh", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+        settings.jwt_secret,
+        algorithm=settings.jwt_algorithm,
+    )
+
+    assert decode_access_token(token) is None
+
+
+def test_malformed_token_is_rejected():
+    assert decode_access_token("not-a-jwt") is None
