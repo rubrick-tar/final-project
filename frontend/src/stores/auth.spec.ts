@@ -6,7 +6,7 @@ import { useAuthStore } from './auth'
 import { useToastStore } from './toast'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
@@ -131,6 +131,45 @@ describe('auth store', () => {
     await auth.init()
 
     expect(auth.user).toEqual(user)
+  })
+
+  it('updateProfile sends the new name and stores the updated user', async () => {
+    const updated = { ...user, full_name: 'Ann' }
+    const patch = vi.mocked(api.patch).mockResolvedValueOnce({ data: updated })
+    const auth = useAuthStore()
+
+    await auth.updateProfile('Ann')
+
+    expect(patch).toHaveBeenCalledWith('/users/me', { full_name: 'Ann' })
+    expect(auth.user).toEqual(updated)
+  })
+
+  it('changePassword sends both passwords and clears the session', async () => {
+    tokenStorage.set(tokens)
+    post.mockResolvedValueOnce({ data: null })
+    const auth = useAuthStore()
+    auth.user = user
+
+    await auth.changePassword('Secret-password-1', 'Other-password-2')
+
+    expect(post).toHaveBeenCalledWith('/users/me/password', {
+      current_password: 'Secret-password-1',
+      new_password: 'Other-password-2',
+    })
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.user).toBeNull()
+    expect(tokenStorage.getRefresh()).toBeNull()
+  })
+
+  it('changePassword failure keeps the session', async () => {
+    tokenStorage.set(tokens)
+    post.mockRejectedValueOnce(new Error('400'))
+    const auth = useAuthStore()
+
+    await expect(auth.changePassword('wrong', 'Other-password-2')).rejects.toThrow()
+
+    expect(auth.isAuthenticated).toBe(true)
+    expect(tokenStorage.getRefresh()).toBe('refresh')
   })
 
   it('init does nothing without a session', async () => {
