@@ -1,7 +1,7 @@
 from functools import lru_cache
 
 from cryptography.fernet import Fernet
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/api/gmail/callback"
     frontend_url: str = "http://localhost:5173"
     oauth_state_expire_minutes: int = 10
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_max_concurrency: int = Field(default=2, ge=1, le=20)
+    llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
 
     @field_validator("token_encryption_key")
     @classmethod
