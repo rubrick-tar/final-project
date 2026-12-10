@@ -3,10 +3,12 @@ import os
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test")
 os.environ.setdefault("JWT_SECRET", "test-secret-key-with-at-least-32-bytes!")
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool
 
 from app.database.session import get_db
 from app.main import app
@@ -15,10 +17,19 @@ from app.models import Base
 
 @pytest_asyncio.fixture
 async def session_maker():
-    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+    test_url = os.environ.get("TEST_DATABASE_URL")
+    if not test_url:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    if "test" not in make_url(test_url).database:
+        raise RuntimeError("TEST_DATABASE_URL must point to a database whose name contains 'test'")
+
+    engine = create_async_engine(test_url, poolclass=NullPool)
     async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
     yield async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 
