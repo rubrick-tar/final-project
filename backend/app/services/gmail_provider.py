@@ -54,15 +54,23 @@ class GmailProvider:
         )
 
     async def create_draft(self, to: str, subject: str, body: str, thread_id: str | None) -> str:
-        message = EmailMessage()
-        message["To"] = _single_line(to)
-        message["Subject"] = _single_line(subject)
-        message.set_content(body)
-        draft: dict = {"raw": base64.urlsafe_b64encode(message.as_bytes()).decode()}
-        if thread_id:
-            draft["threadId"] = thread_id
-        data = await self._request("POST", "/drafts", json={"message": draft})
+        data = await self._request("POST", "/drafts", json={"message": _message(to, subject, body, thread_id)})
         return data["id"]
+
+    async def send_message(self, to: str, subject: str, body: str, thread_id: str | None) -> str:
+        data = await self._request("POST", "/messages/send", json=_message(to, subject, body, thread_id))
+        return data["id"]
+
+
+def _message(to: str, subject: str, body: str, thread_id: str | None) -> dict:
+    message = EmailMessage()
+    message["To"] = _single_line(to)
+    message["Subject"] = _single_line(subject)
+    message.set_content(body)
+    data: dict = {"raw": base64.urlsafe_b64encode(message.as_bytes()).decode()}
+    if thread_id:
+        data["threadId"] = thread_id
+    return data
 
 
 def _single_line(value: str) -> str:

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -62,3 +62,11 @@ class DraftRequest(BaseModel):
 
 class DraftRead(BaseModel):
     draft_id: str
+
+
+class SendRequest(DraftRequest):
+    confirm: Literal[True]
+
+
+class SendRead(BaseModel):
+    message_id: str
