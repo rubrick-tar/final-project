@@ -1,0 +1,25 @@
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+
+class MailProviderError(Exception):
+    pass
+
+
+@dataclass
+class MessageMeta:
+    provider_message_id: str
+    thread_id: str | None
+    sender: str
+    subject: str
+    snippet: str | None
+    received_at: datetime
+    has_attachments: bool
+    is_read: bool
+
+
+class MailProvider(Protocol):
+    async def list_message_ids(self, limit: int, page_token: str | None = None) -> tuple[list[str], str | None]: ...
+
+    async def get_message_meta(self, message_id: str) -> MessageMeta: ...
