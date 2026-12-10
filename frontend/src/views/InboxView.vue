@@ -215,7 +215,7 @@ onBeforeUnmount(() => clearTimeout(timer))
                   {{ senderName(email.sender) }}
                 </span>
                 <span class="flex shrink-0 items-center gap-2">
-                  <Paperclip v-if="email.has_attachments" class="size-3.5" aria-label="Has attachments" />
+                  <Paperclip v-if="email.has_attachments" class="size-3.5" role="img" aria-label="Has attachments" />
                   {{ shortDate(email.received_at) }}
                 </span>
               </div>
@@ -371,16 +371,19 @@ onBeforeUnmount(() => clearTimeout(timer))
         <dialog
           ref="confirmDialog"
           aria-labelledby="send-title"
-          class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40"
+          class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40"
+          @click.self="confirmDialog?.close()"
         >
-          <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
-          <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
-            To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
-          </p>
-          <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
-          <div class="mt-4 flex justify-end gap-2">
-            <button type="button" :class="outlineButton" @click="confirmDialog?.close()">Cancel</button>
-            <PillButton @click="confirmSend(store.selected.id)">Send reply</PillButton>
+          <div class="p-6">
+            <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
+            <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
+              To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
+            </p>
+            <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
+            <div class="mt-4 flex justify-end gap-2">
+              <button type="button" :class="outlineButton" @click="confirmDialog?.close()">Cancel</button>
+              <PillButton @click="confirmSend(store.selected.id)">Send reply</PillButton>
+            </div>
           </div>
         </dialog>
       </article>

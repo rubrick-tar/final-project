@@ -224,43 +224,47 @@ onMounted(() => store.load())
       </div>
     </div>
 
-    <dialog ref="editDialog" aria-labelledby="task-form-title" class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40">
-      <form class="space-y-3" @submit.prevent="save">
-        <h2 id="task-form-title" class="text-lg font-semibold">{{ form.id ? 'Edit task' : 'New task' }}</h2>
-        <div>
-          <label for="task-title" class="text-sm text-ink-2">Title</label>
-          <input id="task-title" v-model="form.title" maxlength="255" :class="field" />
-        </div>
-        <div>
-          <label for="task-description" class="text-sm text-ink-2">Description</label>
-          <textarea id="task-description" v-model="form.description" rows="6" maxlength="5000" :class="field" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
+    <dialog ref="editDialog" aria-labelledby="task-form-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="editDialog?.close()">
+      <div class="p-6">
+        <form class="space-y-3" @submit.prevent="save">
+          <h2 id="task-form-title" class="text-lg font-semibold">{{ form.id ? 'Edit task' : 'New task' }}</h2>
           <div>
-            <label for="task-priority" class="text-sm text-ink-2">Priority</label>
-            <select id="task-priority" v-model="form.priority" :class="field">
-              <option v-for="p in priorities" :key="p" :value="p">{{ p[0].toUpperCase() + p.slice(1) }}</option>
-            </select>
+            <label for="task-title" class="text-sm text-ink-2">Title</label>
+            <input id="task-title" v-model="form.title" maxlength="255" :class="field" />
           </div>
           <div>
-            <label for="task-due" class="text-sm text-ink-2">Due date</label>
-            <input id="task-due" v-model="form.due" type="date" :class="field" />
+            <label for="task-description" class="text-sm text-ink-2">Description</label>
+            <textarea id="task-description" v-model="form.description" rows="6" maxlength="5000" :class="field" />
           </div>
-        </div>
-        <p v-if="formError" role="alert" class="text-sm text-error">{{ formError }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" :class="outlineButton" @click="editDialog?.close()">Cancel</button>
-          <PillButton type="submit" :loading="saving">Save</PillButton>
-        </div>
-      </form>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="task-priority" class="text-sm text-ink-2">Priority</label>
+              <select id="task-priority" v-model="form.priority" :class="field">
+                <option v-for="p in priorities" :key="p" :value="p">{{ p[0].toUpperCase() + p.slice(1) }}</option>
+              </select>
+            </div>
+            <div>
+              <label for="task-due" class="text-sm text-ink-2">Due date</label>
+              <input id="task-due" v-model="form.due" type="date" :class="field" />
+            </div>
+          </div>
+          <p v-if="formError" role="alert" class="text-sm text-error">{{ formError }}</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" :class="outlineButton" @click="editDialog?.close()">Cancel</button>
+            <PillButton type="submit" :loading="saving">Save</PillButton>
+          </div>
+        </form>
+      </div>
     </dialog>
 
-    <dialog ref="deleteDialog" aria-labelledby="delete-title" class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40">
-      <h2 id="delete-title" class="text-lg font-semibold">Delete this task?</h2>
-      <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title }}</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
-        <PillButton @click="confirmDelete">Delete</PillButton>
+    <dialog ref="deleteDialog" aria-labelledby="delete-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="deleteDialog?.close()">
+      <div class="p-6">
+        <h2 id="delete-title" class="text-lg font-semibold">Delete this task?</h2>
+        <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title }}</p>
+        <div class="mt-4 flex justify-end gap-2">
+          <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
+          <PillButton @click="confirmDelete">Delete</PillButton>
+        </div>
       </div>
     </dialog>
   </section>

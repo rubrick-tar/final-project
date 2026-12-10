@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import {
   CalendarClock,
@@ -31,10 +31,23 @@ const auth = useAuthStore()
 function signOut() {
   auth.logout().catch(() => {})
 }
+
+function closeOnEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape') menuOpen.value = false
+}
+
+onMounted(() => window.addEventListener('keydown', closeOnEscape))
+onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
 </script>
 
 <template>
   <div class="min-h-screen">
+    <a
+      href="#main"
+      class="sr-only z-50 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-2"
+    >
+      Skip to content
+    </a>
     <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-rule bg-paper px-4">
       <button
         type="button"
@@ -44,8 +57,8 @@ function signOut() {
         aria-controls="app-sidebar"
         @click="menuOpen = !menuOpen"
       >
-        <X v-if="menuOpen" class="size-5" />
-        <Menu v-else class="size-5" />
+        <X v-if="menuOpen" class="size-5" aria-hidden="true" />
+        <Menu v-else class="size-5" aria-hidden="true" />
       </button>
       <RouterLink to="/" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
       <button
@@ -59,6 +72,12 @@ function signOut() {
     </header>
 
     <div class="flex">
+      <div
+        v-if="menuOpen"
+        class="fixed inset-0 top-14 z-10 bg-ink/20 min-[60rem]:hidden"
+        aria-hidden="true"
+        @click="menuOpen = false"
+      />
       <aside
         id="app-sidebar"
         :class="[
@@ -76,13 +95,13 @@ function signOut() {
             active-class="bg-paper-3 text-ink"
             @click="menuOpen = false"
           >
-            <component :is="item.icon" class="size-4 shrink-0" />
+            <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
             {{ item.label }}
           </RouterLink>
         </nav>
       </aside>
 
-      <main class="min-w-0 flex-1 p-6 min-[60rem]:p-8">
+      <main id="main" tabindex="-1" class="min-w-0 flex-1 p-6 outline-none min-[60rem]:p-8">
         <RouterView />
       </main>
     </div>

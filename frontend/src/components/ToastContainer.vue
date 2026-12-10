@@ -22,7 +22,7 @@ const toast = useToastStore()
         aria-label="Dismiss"
         @click="toast.dismiss(item.id)"
       >
-        <X class="size-4" />
+        <X class="size-4" aria-hidden="true" />
       </button>
     </div>
   </div>

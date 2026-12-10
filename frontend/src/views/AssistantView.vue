@@ -139,7 +139,7 @@ onMounted(() => store.loadConversations())
     </aside>
 
     <div class="flex min-h-[70vh] min-w-0 flex-col rounded-card bg-paper-2 p-4">
-      <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite">
+      <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite" :aria-busy="store.sending">
         <div v-if="store.messagesLoading" class="animate-pulse space-y-3" aria-label="Loading messages">
           <div class="ml-auto h-10 w-1/2 rounded-2xl bg-paper-3" />
           <div class="h-16 w-3/4 rounded-2xl bg-paper-3" />
@@ -158,12 +158,12 @@ onMounted(() => store.loadConversations())
             {{ item.text }}
           </p>
           <p v-else-if="item.kind === 'assistant'" class="w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-paper px-4 py-2 text-sm text-ink [overflow-wrap:anywhere]">
-            {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" aria-label="Thinking" />
+            {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" role="img" aria-label="Thinking" />
           </p>
           <p v-else class="flex w-fit max-w-[85%] items-center gap-2 rounded-2xl bg-paper-3 px-4 py-2 text-sm text-ink-2">
             <Wrench class="size-4 shrink-0" aria-hidden="true" />
             {{ toolLabels[item.name] ?? item.name }}
-            <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" aria-label="Running" />
+            <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" role="img" aria-label="Running" />
           </p>
         </template>
         </template>
@@ -203,13 +203,15 @@ onMounted(() => store.loadConversations())
       </form>
     </div>
 
-    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40">
-      <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
-      <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
-      <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
-        <PillButton @click="confirmDelete">Delete</PillButton>
+    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="deleteDialog?.close()">
+      <div class="p-6">
+        <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
+        <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
+        <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
+        <div class="mt-4 flex justify-end gap-2">
+          <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
+          <PillButton @click="confirmDelete">Delete</PillButton>
+        </div>
       </div>
     </dialog>
   </section>
