@@ -319,6 +319,7 @@ onBeforeUnmount(() => clearTimeout(timer))
               <button type="button" :class="outlineButton" :disabled="item.added || !item.title.trim()" @click="addTask(store.selected.id, item)">
                 {{ item.added ? 'Added' : 'Add' }}
               </button>
+              <p v-if="item.description" class="basis-full whitespace-pre-line pl-4 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ item.description }}</p>
             </li>
           </ul>
         </div>

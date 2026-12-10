@@ -187,7 +187,7 @@ onMounted(() => store.load())
               <p class="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{{ task.title }}</p>
               <span class="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold capitalize text-accent-deep">{{ task.priority }}</span>
             </div>
-            <p v-if="task.description" class="mt-1 line-clamp-3 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ task.description }}</p>
+            <p v-if="task.description" class="mt-1 line-clamp-6 whitespace-pre-line text-sm text-ink-2 [overflow-wrap:anywhere]">{{ task.description }}</p>
             <p v-if="dayOf(task)" class="mt-2 text-xs" :class="isOverdue(task) ? 'font-semibold text-error' : 'text-muted'">
               {{ isOverdue(task) ? 'Overdue · ' : 'Due ' }}{{ formatDay(dayOf(task)) }}
             </p>
@@ -233,7 +233,7 @@ onMounted(() => store.load())
         </div>
         <div>
           <label for="task-description" class="text-sm text-ink-2">Description</label>
-          <textarea id="task-description" v-model="form.description" rows="3" maxlength="5000" :class="field" />
+          <textarea id="task-description" v-model="form.description" rows="6" maxlength="5000" :class="field" />
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
