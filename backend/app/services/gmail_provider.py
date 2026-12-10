@@ -1,10 +1,13 @@
 import base64
+import logging
 from datetime import datetime, timezone
 from email.message import EmailMessage
 
 import httpx
 
 from app.services.mail_provider import MailProviderError, MessageMeta
+
+logger = logging.getLogger(__name__)
 
 API_URL = "https://gmail.googleapis.com/gmail/v1/users/me"
 TIMEOUT = 10.0
@@ -25,6 +28,7 @@ class GmailProvider:
         except httpx.HTTPError as error:
             raise MailProviderError("Gmail API is unreachable") from error
         if response.status_code != 200:
+            logger.warning("Gmail API %s %s returned %s: %s", method, path, response.status_code, response.text[:300])
             raise MailProviderError(f"Gmail API returned {response.status_code}")
         return response.json()
 

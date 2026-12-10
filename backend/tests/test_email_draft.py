@@ -179,3 +179,22 @@ async def test_gmail_provider_sends_message_in_thread(monkeypatch):
     assert payload["threadId"] == "t1"
     message = message_from_bytes(base64.urlsafe_b64decode(payload["raw"]))
     assert (message["To"], message["Subject"]) == ("boss@example.com", "Re: Report")
+
+
+async def test_gmail_error_is_logged_without_credentials(monkeypatch, caplog):
+    real_client = httpx.AsyncClient
+    handler = lambda request: httpx.Response(403, json={"error": {"message": "Insufficient Permission"}})
+    monkeypatch.setattr(
+        gmail_provider,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+
+    with caplog.at_level("WARNING"), pytest.raises(MailProviderError):
+        await GmailProvider("secret-token").send_message("boss@example.com", "Re: Report", "Done", None)
+
+    assert "403" in caplog.text and "Insufficient Permission" in caplog.text
+    assert "secret-token" not in caplog.text

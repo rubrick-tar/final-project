@@ -68,6 +68,10 @@ watch(
   },
 )
 
+function replySubject(subject: string) {
+  return subject.toLowerCase().startsWith('re:') ? subject : `Re: ${subject}`.trim()
+}
+
 function senderName(sender: string) {
   const match = sender.match(/^\s*"?([^"<]+?)"?\s*<.+>\s*$/)
   return match ? match[1] : sender
@@ -282,6 +286,10 @@ onBeforeUnmount(() => clearTimeout(timer))
               </button>
             </div>
           </div>
+          <dl class="space-y-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
+            <div class="flex gap-2"><dt class="w-14 shrink-0 text-muted">To</dt><dd>{{ store.selected.sender }}</dd></div>
+            <div class="flex gap-2"><dt class="w-14 shrink-0 text-muted">Subject</dt><dd>{{ replySubject(store.selected.subject) }}</dd></div>
+          </dl>
           <textarea
             v-model="replyText"
             rows="8"
@@ -309,7 +317,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         >
           <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
           <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
-            To {{ store.selected.sender }}. Sent emails cannot be recalled.
+            To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
           </p>
           <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
           <div class="mt-4 flex justify-end gap-2">
