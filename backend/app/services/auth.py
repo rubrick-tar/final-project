@@ -101,3 +101,15 @@ async def rotate_refresh_token(db: AsyncSession, raw_token: str) -> TokenPair:
 
     stored.revoked_at = now
     return await issue_token_pair(db, user)
+
+
+async def revoke_refresh_token(db: AsyncSession, raw_token: str) -> None:
+    await db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == hash_refresh_token(raw_token),
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(timezone.utc))
+    )
+    await db.commit()
