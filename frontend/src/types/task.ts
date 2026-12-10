@@ -19,3 +19,10 @@ export interface TaskInput {
   priority: TaskPriority
   due_date: string | null
 }
+
+export interface TaskSuggestion {
+  title: string
+  description: string | null
+  priority: TaskPriority
+  due_date: string | null
+}

@@ -4,20 +4,28 @@ import { ArrowLeft, LoaderCircle, Paperclip, RefreshCw } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
+import { useTasksStore } from '../stores/tasks'
 import { useToastStore } from '../stores/toast'
 import type { ReplyStyle } from '../types/email'
+import type { TaskSuggestion } from '../types/task'
 
 const store = useEmailsStore()
 const toast = useToastStore()
+const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const outlineButton =
   'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
-const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send'>('')
+const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
 const confirmDialog = ref<HTMLDialogElement | null>(null)
+
+interface Suggestion extends TaskSuggestion {
+  added: boolean
+}
+const suggestions = ref<Suggestion[] | null>(null)
 
 async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<unknown>, success?: string) {
   busy.value = action
@@ -48,6 +56,30 @@ function generateReply(id: string) {
   })
 }
 
+function extractTasks(id: string) {
+  run('tasks', async () => {
+    suggestions.value = (await store.extractTasks(id)).map((item) => ({ ...item, added: false }))
+  })
+}
+
+async function addTask(emailId: string, item: Suggestion) {
+  const title = item.title.trim()
+  if (!title) return
+  try {
+    await tasks.create({
+      title,
+      description: item.description,
+      priority: item.priority,
+      due_date: item.due_date,
+      source_email_id: emailId,
+    })
+    item.added = true
+    toast.push('Task added.')
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'Could not add the task.'), 'error')
+  }
+}
+
 function saveDraft(id: string) {
   run('draft', () => store.saveDraft(id, replyText.value), 'Draft saved to Gmail.')
 }
@@ -65,6 +97,7 @@ watch(
   () => {
     replyOpen.value = false
     replyText.value = ''
+    suggestions.value = null
   },
 )
 
@@ -263,7 +296,31 @@ onBeforeUnmount(() => clearTimeout(timer))
             {{ store.selected.category ? 'Reclassify' : 'Classify' }}
           </button>
           <button type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
-          <button type="button" :class="outlineButton" disabled title="Available with the task manager">Create Task</button>
+          <button type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
+            <LoaderCircle v-if="busy === 'tasks'" class="size-4 animate-spin" aria-hidden="true" />
+            Create Task
+          </button>
+        </div>
+
+        <div v-if="suggestions" class="rounded-card bg-paper-2 p-4">
+          <h3 class="text-base font-semibold text-ink">Suggested tasks</h3>
+          <p v-if="!suggestions.length" class="mt-1 text-sm text-muted">No tasks found in this email.</p>
+          <ul v-else class="mt-2">
+            <li v-for="(item, index) in suggestions" :key="index" class="flex flex-wrap items-center gap-2 border-b border-rule py-2 last:border-0">
+              <input
+                v-model="item.title"
+                maxlength="255"
+                :aria-label="`Task title ${index + 1}`"
+                :disabled="item.added"
+                class="h-9 min-w-0 flex-1 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2"
+              />
+              <span class="rounded-full bg-paper-3 px-3 py-0.5 text-xs font-semibold capitalize text-ink-2">{{ item.priority }}</span>
+              <span v-if="item.due_date" class="text-xs text-muted">Due {{ item.due_date.slice(0, 10) }}</span>
+              <button type="button" :class="outlineButton" :disabled="item.added || !item.title.trim()" @click="addTask(store.selected.id, item)">
+                {{ item.added ? 'Added' : 'Add' }}
+              </button>
+            </li>
+          </ul>
         </div>
 
         <form v-if="replyOpen" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
