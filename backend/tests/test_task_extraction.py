@@ -3,7 +3,7 @@ import pytest
 from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMRateLimitError
 from app.main import app
-from app.services.task_extraction import MAX_SUGGESTIONS
+from app.services.task_extraction import MAX_SUGGESTIONS, parse_suggestions
 from tests.test_classification_routes import OTHER, FakeLLM, add_email, login
 
 REPLY = (
@@ -89,3 +89,9 @@ async def test_cannot_extract_from_other_users_email(client, session_maker, llm)
 async def test_extract_requires_auth(client):
     response = await client.post("/api/emails/00000000-0000-0000-0000-000000000000/extract-tasks")
     assert response.status_code == 401
+
+
+def test_description_keeps_steps_on_separate_lines():
+    reply = '{"tasks": [{"title": "Prepare slides", "description": "Boss needs slides.\\n1. Collect numbers\\n2. Draft slides"}]}'
+    [suggestion] = parse_suggestions(reply)
+    assert suggestion.description == "Boss needs slides.\n1. Collect numbers\n2. Draft slides"
