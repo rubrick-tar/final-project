@@ -18,6 +18,10 @@ class LLMRateLimitError(LLMError):
     pass
 
 
+class LLMStepLimitError(LLMError):
+    pass
+
+
 @dataclass(frozen=True)
 class ChatMessage:
     role: Literal["system", "user", "assistant"]

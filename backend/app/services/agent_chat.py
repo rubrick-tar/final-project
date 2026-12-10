@@ -28,7 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deps import AgentDeps
-from app.llm.provider import LLMError, LLMRateLimitError, LLMUnavailableError
+from app.llm.provider import LLMError, LLMRateLimitError, LLMStepLimitError, LLMUnavailableError
 from app.models import AgentMessage, AgentRun, Conversation
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ MAX_TOOL_CONTENT = 4000
 CONVERSATIONS_LIMIT = 50
 MESSAGES_LIMIT = 500
 RUN_REQUEST_CHARS = 200
-AGENT_LIMITS = UsageLimits(request_limit=8, tool_calls_limit=12)
+AGENT_LIMITS = UsageLimits(request_limit=15, tool_calls_limit=30)
 
 
 async def get_conversation(db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID) -> Conversation | None:
@@ -73,6 +73,7 @@ def to_llm_error(error: AgentRunError) -> LLMError:
             return LLMUnavailableError("LLM provider error")
     elif isinstance(error, UsageLimitExceeded):
         logger.warning("Agent run stopped: %s", error)
+        return LLMStepLimitError("Agent step limit reached")
     elif isinstance(error, ModelAPIError):
         logger.warning("Agent model request failed: %s", type(error).__name__)
         return LLMUnavailableError("LLM request failed")

@@ -7,7 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.database.session import get_db
 from app.llm.client import get_llm_provider
-from app.llm.provider import LLMError, LLMNotConfiguredError, LLMProvider, LLMRateLimitError, LLMUnavailableError
+from app.llm.provider import (
+    LLMError,
+    LLMNotConfiguredError,
+    LLMProvider,
+    LLMRateLimitError,
+    LLMStepLimitError,
+    LLMUnavailableError,
+)
 from app.models import ConnectedAccount, Email, EmailCategory, User
 from app.schemas.task import TaskSuggestions
 from app.schemas.email import ClassificationRead, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SummaryRead, SyncResult
@@ -29,6 +36,11 @@ def llm_http_error(error: LLMError) -> HTTPException:
         return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM is not configured")
     if isinstance(error, LLMRateLimitError):
         return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "LLM rate limit reached, try again later")
+    if isinstance(error, LLMStepLimitError):
+        return HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "This request needs too many steps. Ask for less at once, for example one email at a time.",
+        )
     if isinstance(error, LLMUnavailableError):
         return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM is unavailable, try again later")
     return HTTPException(status.HTTP_502_BAD_GATEWAY, "LLM returned an invalid response")
