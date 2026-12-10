@@ -1,7 +1,9 @@
+import json
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,8 +15,15 @@ from app.api.routes.emails import get_owned_email, llm_http_error, reply_via_pro
 from app.database.session import get_db
 from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMProvider
-from app.models import ActionApproval, User
-from app.schemas.agent import ApprovalRead, ApprovalResult, ChatRequest, ChatResponse
+from app.models import ActionApproval, Conversation, User
+from app.schemas.agent import (
+    AgentMessageRead,
+    ApprovalRead,
+    ApprovalResult,
+    ChatRequest,
+    ChatResponse,
+    ConversationRead,
+)
 from app.schemas.task import TaskCreate
 from app.services import agent_chat, approvals
 from app.services import tasks as task_service
@@ -29,6 +38,19 @@ def agent_dependency() -> Agent[AgentDeps, str]:
         raise llm_http_error(error) from error
 
 
+async def resolve_conversation(db: AsyncSession, user: User, body: ChatRequest) -> Conversation:
+    if body.conversation_id is None:
+        return await agent_chat.start_conversation(db, user.id, body.message)
+    return await get_owned_conversation(db, body.conversation_id, user)
+
+
+async def get_owned_conversation(db: AsyncSession, conversation_id: UUID, user: User) -> Conversation:
+    conversation = await agent_chat.get_conversation(db, user.id, conversation_id)
+    if conversation is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    return conversation
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     body: ChatRequest,
@@ -37,12 +59,7 @@ async def chat(
     llm: LLMProvider = Depends(get_llm_provider),
     agent: Agent[AgentDeps, str] = Depends(agent_dependency),
 ):
-    if body.conversation_id is None:
-        conversation = await agent_chat.start_conversation(db, current_user.id, body.message)
-    else:
-        conversation = await agent_chat.get_conversation(db, current_user.id, body.conversation_id)
-        if conversation is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    conversation = await resolve_conversation(db, current_user, body)
     deps = AgentDeps(db, current_user.id, llm, conversation.id)
     try:
         reply = await agent_chat.chat(deps, agent, body.message, conversation)
@@ -50,6 +67,52 @@ async def chat(
         raise llm_http_error(error) from error
     pending = await approvals.list_approvals(db, current_user.id, "pending", conversation.id)
     return ChatResponse(conversation_id=conversation.id, reply=reply, approvals=pending)
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/chat/stream")
+async def chat_stream(
+    body: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    llm: LLMProvider = Depends(get_llm_provider),
+    agent: Agent[AgentDeps, str] = Depends(agent_dependency),
+):
+    conversation = await resolve_conversation(db, current_user, body)
+    deps = AgentDeps(db, current_user.id, llm, conversation.id)
+
+    async def events():
+        try:
+            async for name, data in agent_chat.stream_chat(deps, agent, body.message, conversation):
+                if name != "reply":
+                    yield sse(name, data)
+                    continue
+                pending = await approvals.list_approvals(db, current_user.id, "pending", conversation.id)
+                response = ChatResponse(conversation_id=conversation.id, reply=data["reply"], approvals=pending)
+                yield sse("done", response.model_dump(mode="json"))
+        except LLMError as error:
+            await db.rollback()
+            failure = llm_http_error(error)
+            yield sse("error", {"status": failure.status_code, "detail": failure.detail})
+
+    return StreamingResponse(
+        events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
+
+
+@router.get("/conversations", response_model=list[ConversationRead])
+async def list_conversations(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await agent_chat.list_conversations(db, current_user.id)
+
+
+@router.get("/conversations/{conversation_id}/messages", response_model=list[AgentMessageRead])
+async def list_messages(
+    conversation_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    return await agent_chat.list_messages(db, await get_owned_conversation(db, conversation_id, current_user))
 
 
 @router.get("/approvals", response_model=list[ApprovalRead])

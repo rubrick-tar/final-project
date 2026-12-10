@@ -1,10 +1,28 @@
+import json
 import logging
 import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, AgentRunResult
 from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
-from sqlalchemy import select
+from pydantic_ai.messages import (
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    PartDeltaEvent,
+    PartStartEvent,
+    RetryPromptPart,
+    TextPart,
+    TextPartDelta,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
+from pydantic_ai.run import AgentRunResultEvent
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deps import AgentDeps
@@ -15,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 HISTORY_LIMIT = 20
 TITLE_CHARS = 80
+MAX_TOOL_CONTENT = 4000
+CONVERSATIONS_LIMIT = 50
+MESSAGES_LIMIT = 500
 
 
 async def get_conversation(db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID) -> Conversation | None:
@@ -52,28 +73,116 @@ def to_llm_error(error: AgentRunError) -> LLMError:
     return LLMError("Agent run failed")
 
 
-async def chat(
-    deps: AgentDeps,
-    agent: Agent[AgentDeps, str],
-    message: str,
-    conversation: Conversation,
+def _json(value: object) -> str:
+    return json.dumps(value, default=str, ensure_ascii=False)[:MAX_TOOL_CONTENT]
+
+
+def tool_call_event(part: ToolCallPart) -> dict:
+    return {"id": part.tool_call_id, "name": part.tool_name, "args": _json(part.args_as_dict())}
+
+
+def tool_result_event(part: ToolReturnPart | RetryPromptPart) -> dict:
+    content = part.content if isinstance(part, ToolReturnPart) else part.model_response()
+    return {"id": part.tool_call_id, "name": part.tool_name, "content": _json(content)}
+
+
+def _tool_messages(deps: AgentDeps, conversation: Conversation, messages: list[ModelMessage]) -> list[AgentMessage]:
+    rows = []
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, ToolCallPart):
+                role, event = "tool_call", tool_call_event(part)
+                content = event["args"]
+            elif isinstance(part, ToolReturnPart | RetryPromptPart) and part.tool_name:
+                role, event = "tool", tool_result_event(part)
+                content = event["content"]
+            else:
+                continue
+            rows.append(
+                AgentMessage(
+                    user_id=deps.user_id,
+                    conversation_id=conversation.id,
+                    role=role,
+                    content=content,
+                    tool_name=part.tool_name[:64],
+                    tool_call_id=(part.tool_call_id or "")[:128] or None,
+                )
+            )
+    return rows
+
+
+async def _save_turn(
+    deps: AgentDeps, conversation: Conversation, message: str, result: AgentRunResult[str]
 ) -> str:
+    reply = result.output.strip()
+    if not reply:
+        raise LLMError("Agent returned an empty reply")
+    rows = [
+        AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="user", content=message),
+        *_tool_messages(deps, conversation, result.new_messages()),
+        AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="assistant", content=reply),
+    ]
+    start = datetime.now(UTC)
+    for index, row in enumerate(rows):
+        row.created_at = start + timedelta(microseconds=index)
+    deps.db.add_all(rows)
+    conversation.updated_at = func.now()
+    await deps.db.commit()
+    return reply
+
+
+async def chat(deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, conversation: Conversation) -> str:
     history = await load_history(deps.db, conversation)
     try:
         result = await agent.run(message, deps=deps, message_history=history)
     except AgentRunError as error:
         raise to_llm_error(error) from error
-    reply = result.output.strip()
-    if not reply:
-        raise LLMError("Agent returned an empty reply")
-    deps.db.add_all(
-        [
-            AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="user", content=message),
-            AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="assistant", content=reply),
-        ]
+    return await _save_turn(deps, conversation, message, result)
+
+
+async def stream_chat(
+    deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, conversation: Conversation
+) -> AsyncIterator[tuple[str, dict]]:
+    history = await load_history(deps.db, conversation)
+    result = None
+    try:
+        async with agent.run_stream_events(message, deps=deps, message_history=history) as events:
+            async for event in events:
+                if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart) and event.part.content:
+                    yield "text", {"delta": event.part.content}
+                elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                    yield "text", {"delta": event.delta.content_delta}
+                elif isinstance(event, FunctionToolCallEvent):
+                    yield "tool_call", tool_call_event(event.part)
+                elif isinstance(event, FunctionToolResultEvent):
+                    yield "tool_result", tool_result_event(event.part)
+                elif isinstance(event, AgentRunResultEvent):
+                    result = event.result
+    except AgentRunError as error:
+        raise to_llm_error(error) from error
+    if result is None:
+        raise LLMError("Agent run ended without a result")
+    yield "reply", {"reply": await _save_turn(deps, conversation, message, result)}
+
+
+async def list_conversations(db: AsyncSession, user_id: uuid.UUID) -> list[Conversation]:
+    query = (
+        select(Conversation)
+        .where(Conversation.user_id == user_id)
+        .order_by(Conversation.updated_at.desc(), Conversation.id)
+        .limit(CONVERSATIONS_LIMIT)
     )
-    await deps.db.commit()
-    return reply
+    return list((await db.execute(query)).scalars())
+
+
+async def list_messages(db: AsyncSession, conversation: Conversation) -> list[AgentMessage]:
+    query = (
+        select(AgentMessage)
+        .where(AgentMessage.conversation_id == conversation.id)
+        .order_by(AgentMessage.created_at, AgentMessage.id)
+        .limit(MESSAGES_LIMIT)
+    )
+    return list((await db.execute(query)).scalars())
 
 
 async def start_conversation(db: AsyncSession, user_id: uuid.UUID, message: str) -> Conversation:
