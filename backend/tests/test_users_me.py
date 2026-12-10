@@ -74,3 +74,63 @@ async def test_me_rejects_inactive_user(client, session_maker):
     response = await client.get("/api/users/me", headers=headers)
 
     assert response.status_code == 401
+
+
+async def test_patch_me_updates_full_name(client):
+    _, headers = await register_and_login(client)
+
+    response = await client.patch("/api/users/me", json={"full_name": "New Name"}, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "New Name"
+    profile = (await client.get("/api/users/me", headers=headers)).json()
+    assert profile["full_name"] == "New Name"
+
+
+async def test_patch_me_trims_name_and_clears_blank_value(client):
+    _, headers = await register_and_login(client)
+
+    trimmed = await client.patch("/api/users/me", json={"full_name": "  Padded  "}, headers=headers)
+    cleared = await client.patch("/api/users/me", json={"full_name": "   "}, headers=headers)
+
+    assert trimmed.json()["full_name"] == "Padded"
+    assert cleared.json()["full_name"] is None
+
+
+async def test_patch_me_without_fields_keeps_profile(client):
+    _, headers = await register_and_login(client)
+
+    response = await client.patch("/api/users/me", json={}, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Me User"
+
+
+async def test_patch_me_ignores_attempt_to_change_email_or_active_flag(client):
+    registered, headers = await register_and_login(client)
+
+    response = await client.patch(
+        "/api/users/me",
+        json={"email": "hacker@example.com", "is_active": False, "id": "00000000-0000-0000-0000-000000000000"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["email"] == "me@example.com"
+    assert body["is_active"] is True
+    assert body["id"] == registered["id"]
+
+
+async def test_patch_me_requires_authentication(client):
+    response = await client.patch("/api/users/me", json={"full_name": "Anon"})
+
+    assert response.status_code == 401
+
+
+async def test_patch_me_rejects_too_long_name(client):
+    _, headers = await register_and_login(client)
+
+    response = await client.patch("/api/users/me", json={"full_name": "x" * 256}, headers=headers)
+
+    assert response.status_code == 422
