@@ -33,3 +33,23 @@ class ChatResponse(BaseModel):
 class ApprovalResult(BaseModel):
     approval: ApprovalRead
     result: dict | None = None
+
+
+class ConversationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentMessageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    role: str
+    content: str
+    tool_name: str | None
+    tool_call_id: str | None
+    created_at: datetime
