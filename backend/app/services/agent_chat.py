@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -28,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deps import AgentDeps
 from app.llm.provider import LLMError, LLMRateLimitError, LLMUnavailableError
-from app.models import AgentMessage, Conversation
+from app.models import AgentMessage, AgentRun, Conversation
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ TITLE_CHARS = 80
 MAX_TOOL_CONTENT = 4000
 CONVERSATIONS_LIMIT = 50
 MESSAGES_LIMIT = 500
+RUN_REQUEST_CHARS = 200
 AGENT_LIMITS = UsageLimits(request_limit=8, tool_calls_limit=12)
 
 
@@ -115,38 +117,95 @@ def _tool_messages(deps: AgentDeps, conversation: Conversation, messages: list[M
     return rows
 
 
+def _run(
+    deps: AgentDeps,
+    agent: Agent[AgentDeps, str],
+    message: str,
+    started: float,
+    status: str,
+    conversation_id: uuid.UUID | None,
+    **fields,
+) -> AgentRun:
+    return AgentRun(
+        user_id=deps.user_id,
+        conversation_id=conversation_id,
+        user_request=message[:RUN_REQUEST_CHARS],
+        model=getattr(agent.model, "model_name", None),
+        status=status,
+        duration_ms=round((time.monotonic() - started) * 1000),
+        finished_at=datetime.now(UTC),
+        **fields,
+    )
+
+
+async def _record_failure(
+    deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, started: float, error: Exception
+) -> LLMError:
+    failure = error if isinstance(error, LLMError) else to_llm_error(error)
+    await deps.db.rollback()
+    conversation_id = await deps.db.scalar(select(Conversation.id).where(Conversation.id == deps.conversation_id))
+    deps.db.add(
+        _run(deps, agent, message, started, "error", conversation_id, error=f"{type(error).__name__}: {failure}")
+    )
+    await deps.db.commit()
+    return failure
+
+
 async def _save_turn(
-    deps: AgentDeps, conversation: Conversation, message: str, result: AgentRunResult[str]
+    deps: AgentDeps,
+    agent: Agent[AgentDeps, str],
+    conversation: Conversation,
+    message: str,
+    result: AgentRunResult[str],
+    started: float,
 ) -> str:
     reply = result.output.strip()
     if not reply:
         raise LLMError("Agent returned an empty reply")
+    new_messages = result.new_messages()
     rows = [
         AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="user", content=message),
-        *_tool_messages(deps, conversation, result.new_messages()),
+        *_tool_messages(deps, conversation, new_messages),
         AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="assistant", content=reply),
     ]
     start = datetime.now(UTC)
     for index, row in enumerate(rows):
         row.created_at = start + timedelta(microseconds=index)
+    usage = result.usage
+    tools = [part.tool_name for item in new_messages for part in item.parts if isinstance(part, ToolCallPart)]
     deps.db.add_all(rows)
+    deps.db.add(
+        _run(
+            deps,
+            agent,
+            message,
+            started,
+            "success",
+            conversation.id,
+            tool_calls=tools,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
+    )
     conversation.updated_at = func.now()
     await deps.db.commit()
     return reply
 
 
 async def chat(deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, conversation: Conversation) -> str:
+    started = time.monotonic()
     history = await load_history(deps.db, conversation)
     try:
         result = await agent.run(message, deps=deps, message_history=history, usage_limits=AGENT_LIMITS)
-    except AgentRunError as error:
-        raise to_llm_error(error) from error
-    return await _save_turn(deps, conversation, message, result)
+        return await _save_turn(deps, agent, conversation, message, result, started)
+    except (AgentRunError, LLMError) as error:
+        raise await _record_failure(deps, agent, message, started, error) from error
 
 
 async def stream_chat(
     deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, conversation: Conversation
 ) -> AsyncIterator[tuple[str, dict]]:
+    started = time.monotonic()
     history = await load_history(deps.db, conversation)
     result = None
     try:
@@ -164,11 +223,12 @@ async def stream_chat(
                     yield "tool_result", tool_result_event(event.part)
                 elif isinstance(event, AgentRunResultEvent):
                     result = event.result
-    except AgentRunError as error:
-        raise to_llm_error(error) from error
-    if result is None:
-        raise LLMError("Agent run ended without a result")
-    yield "reply", {"reply": await _save_turn(deps, conversation, message, result)}
+        if result is None:
+            raise LLMError("Agent run ended without a result")
+        reply = await _save_turn(deps, agent, conversation, message, result, started)
+    except (AgentRunError, LLMError) as error:
+        raise await _record_failure(deps, agent, message, started, error) from error
+    yield "reply", {"reply": reply}
 
 
 async def list_conversations(db: AsyncSession, user_id: uuid.UUID) -> list[Conversation]:
