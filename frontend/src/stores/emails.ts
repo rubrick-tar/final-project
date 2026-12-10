@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
-import type { Email, EmailFilters, EmailPage } from '../types/email'
+import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
 
 export const PAGE_SIZE = 25
 
@@ -62,5 +62,51 @@ export const useEmailsStore = defineStore('emails', () => {
     selectedId.value = id
   }
 
-  return { items, total, loading, syncing, error, filters, selectedId, selected, hasMore, load, sync, select }
+  function update(id: string, changes: Partial<Email>) {
+    const item = items.value.find((e) => e.id === id)
+    if (item) Object.assign(item, changes)
+  }
+
+  async function summarize(id: string) {
+    const { data } = await api.post<{ summary: string }>(`/emails/${id}/summary`)
+    update(id, data)
+  }
+
+  async function classify(id: string) {
+    const { data } = await api.post<Pick<Email, 'category' | 'priority'>>(`/emails/${id}/classify`)
+    update(id, { category: data.category, priority: data.priority })
+  }
+
+  async function generateReply(id: string, style: ReplyStyle) {
+    const { data } = await api.post<{ reply: string }>(`/emails/${id}/reply`, { style })
+    return data.reply
+  }
+
+  async function saveDraft(id: string, body: string) {
+    await api.post(`/emails/${id}/draft`, { body })
+  }
+
+  async function sendReply(id: string, body: string) {
+    await api.post(`/emails/${id}/send`, { body, confirm: true })
+  }
+
+  return {
+    items,
+    total,
+    loading,
+    syncing,
+    error,
+    filters,
+    selectedId,
+    selected,
+    hasMore,
+    load,
+    sync,
+    select,
+    summarize,
+    classify,
+    generateReply,
+    saveDraft,
+    sendReply,
+  }
 })

@@ -1,14 +1,72 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue'
-import { ArrowLeft, Paperclip, RefreshCw } from '@lucide/vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ArrowLeft, LoaderCircle, Paperclip, RefreshCw } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useToastStore } from '../stores/toast'
+import type { ReplyStyle } from '../types/email'
 
 const store = useEmailsStore()
 const toast = useToastStore()
 let timer: ReturnType<typeof setTimeout> | undefined
+
+const outlineButton =
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
+const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send'>('')
+const replyOpen = ref(false)
+const replyStyle = ref<ReplyStyle>('neutral')
+const replyText = ref('')
+const confirmDialog = ref<HTMLDialogElement | null>(null)
+
+async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<unknown>, success?: string) {
+  busy.value = action
+  try {
+    await task()
+    if (success) toast.push(success)
+    return true
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'The AI request failed. Try again later.'), 'error')
+    return false
+  } finally {
+    busy.value = ''
+  }
+}
+
+function summarize(id: string) {
+  run('summary', () => store.summarize(id))
+}
+
+function classify(id: string) {
+  run('classify', () => store.classify(id))
+}
+
+function generateReply(id: string) {
+  replyOpen.value = true
+  run('reply', async () => {
+    replyText.value = await store.generateReply(id, replyStyle.value)
+  })
+}
+
+function saveDraft(id: string) {
+  run('draft', () => store.saveDraft(id, replyText.value), 'Draft saved to Gmail.')
+}
+
+async function confirmSend(id: string) {
+  confirmDialog.value?.close()
+  if (await run('send', () => store.sendReply(id, replyText.value), 'Reply sent.')) {
+    replyOpen.value = false
+    replyText.value = ''
+  }
+}
+
+watch(
+  () => store.selectedId,
+  () => {
+    replyOpen.value = false
+    replyText.value = ''
+  },
+)
 
 function senderName(sender: string) {
   const match = sender.match(/^\s*"?([^"<]+?)"?\s*<.+>\s*$/)
@@ -124,8 +182,17 @@ onBeforeUnmount(() => clearTimeout(timer))
                   {{ shortDate(email.received_at) }}
                 </span>
               </div>
-              <div class="truncate text-ink" :class="email.is_read ? '' : 'font-semibold'">
-                {{ email.subject || '(no subject)' }}
+              <div class="flex items-center gap-2">
+                <span class="min-w-0 truncate text-ink" :class="email.is_read ? '' : 'font-semibold'">
+                  {{ email.subject || '(no subject)' }}
+                </span>
+                <span
+                  v-if="email.category"
+                  class="shrink-0 rounded-full px-2 text-xs font-semibold"
+                  :class="email.priority === 'High' ? 'bg-accent-soft text-accent-deep' : 'bg-paper-3 text-ink-2'"
+                >
+                  {{ email.category }}
+                </span>
               </div>
               <div class="truncate text-sm text-ink-2">{{ email.summary ?? email.snippet }}</div>
             </li>
@@ -157,17 +224,99 @@ onBeforeUnmount(() => clearTimeout(timer))
           <p class="mt-1 text-sm text-muted">
             From {{ store.selected.sender }} · {{ fullDate(store.selected.received_at) }}
           </p>
+          <div v-if="store.selected.category" class="mt-2 flex gap-2">
+            <span class="rounded-full bg-paper-3 px-3 py-0.5 text-xs font-semibold text-ink-2">{{ store.selected.category }}</span>
+            <span
+              class="rounded-full px-3 py-0.5 text-xs font-semibold"
+              :class="store.selected.priority === 'High' ? 'bg-accent-soft text-accent-deep' : 'bg-paper-3 text-ink-2'"
+            >
+              {{ store.selected.priority }} priority
+            </span>
+          </div>
         </div>
         <div class="rounded-card bg-paper-2 p-4">
           <h3 class="text-base font-semibold text-ink">Preview</h3>
           <p class="mt-1 text-ink-2 [overflow-wrap:anywhere]">{{ store.selected.snippet || 'No preview available.' }}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" disabled class="inline-flex h-9 items-center rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink disabled:opacity-50">AI Summary</button>
-          <button type="button" disabled class="inline-flex h-9 items-center rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink disabled:opacity-50">Generate Reply</button>
-          <button type="button" disabled class="inline-flex h-9 items-center rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink disabled:opacity-50">Create Task</button>
+        <div class="rounded-card bg-paper-2 p-4">
+          <h3 class="text-base font-semibold text-ink">AI summary</h3>
+          <p v-if="store.selected.summary" class="mt-1 text-ink-2 [overflow-wrap:anywhere]">{{ store.selected.summary }}</p>
+          <p v-else class="mt-1 text-sm text-muted">No summary yet.</p>
         </div>
-        <p class="text-sm text-muted">AI features will be available in a later release.</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-if="!store.selected.summary"
+            type="button"
+            :class="outlineButton"
+            :disabled="!!busy"
+            @click="summarize(store.selected.id)"
+          >
+            <LoaderCircle v-if="busy === 'summary'" class="size-4 animate-spin" aria-hidden="true" />
+            AI Summary
+          </button>
+          <button type="button" :class="outlineButton" :disabled="!!busy" @click="classify(store.selected.id)">
+            <LoaderCircle v-if="busy === 'classify'" class="size-4 animate-spin" aria-hidden="true" />
+            {{ store.selected.category ? 'Reclassify' : 'Classify' }}
+          </button>
+          <button type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
+          <button type="button" :class="outlineButton" disabled title="Available with the task manager">Create Task</button>
+        </div>
+
+        <form v-if="replyOpen" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-ink">Reply</h3>
+            <div class="flex items-center gap-2">
+              <label for="reply-style" class="text-sm text-ink-2">Tone</label>
+              <select
+                id="reply-style"
+                v-model="replyStyle"
+                class="h-9 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2"
+              >
+                <option value="formal">Formal</option>
+                <option value="neutral">Neutral</option>
+                <option value="friendly">Friendly</option>
+              </select>
+              <button type="button" :class="outlineButton" :disabled="!!busy" @click="generateReply(store.selected.id)">
+                <LoaderCircle v-if="busy === 'reply'" class="size-4 animate-spin" aria-hidden="true" />
+                {{ replyText ? 'Regenerate' : 'Generate' }}
+              </button>
+            </div>
+          </div>
+          <textarea
+            v-model="replyText"
+            rows="8"
+            maxlength="4000"
+            aria-label="Reply text"
+            placeholder="Write your reply or generate one with AI."
+            class="w-full rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
+          />
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = false">Cancel</button>
+            <button type="button" :class="outlineButton" :disabled="!!busy || !replyText.trim()" @click="saveDraft(store.selected.id)">
+              <LoaderCircle v-if="busy === 'draft'" class="size-4 animate-spin" aria-hidden="true" />
+              Save draft
+            </button>
+            <PillButton :loading="busy === 'send'" :disabled="!!busy || !replyText.trim()" @click="confirmDialog?.showModal()">
+              Send
+            </PillButton>
+          </div>
+        </form>
+
+        <dialog
+          ref="confirmDialog"
+          aria-labelledby="send-title"
+          class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40"
+        >
+          <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
+          <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
+            To {{ store.selected.sender }}. Sent emails cannot be recalled.
+          </p>
+          <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
+          <div class="mt-4 flex justify-end gap-2">
+            <button type="button" :class="outlineButton" @click="confirmDialog?.close()">Cancel</button>
+            <PillButton @click="confirmSend(store.selected.id)">Send reply</PillButton>
+          </div>
+        </dialog>
       </article>
       <div
         v-else

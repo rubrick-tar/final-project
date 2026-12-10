@@ -23,6 +23,8 @@ function email(id: string) {
     has_attachments: false,
     is_read: false,
     summary: null,
+    category: null,
+    priority: null,
   }
 }
 
@@ -101,5 +103,30 @@ describe('emails store', () => {
     expect(post).toHaveBeenCalledWith('/emails/sync')
     expect(store.items).toHaveLength(1)
     expect(store.syncing).toBe(false)
+  })
+
+  it('stores summary and classification on the email', async () => {
+    get.mockResolvedValue({ data: { items: [email('1')], total: 1, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    await store.load()
+    post.mockResolvedValueOnce({ data: { summary: 'Short.' } })
+    await store.summarize('1')
+    post.mockResolvedValueOnce({ data: { category: 'Work', priority: 'High', is_manual: false } })
+    await store.classify('1')
+    expect(store.items[0]).toMatchObject({ summary: 'Short.', category: 'Work', priority: 'High' })
+    expect(post).toHaveBeenCalledWith('/emails/1/summary')
+    expect(post).toHaveBeenCalledWith('/emails/1/classify')
+  })
+
+  it('generates a reply, saves a draft and sends only with confirmation', async () => {
+    const store = useEmailsStore()
+    post.mockResolvedValueOnce({ data: { reply: 'Hello' } })
+    expect(await store.generateReply('1', 'formal')).toBe('Hello')
+    post.mockResolvedValue({ data: {} })
+    await store.saveDraft('1', 'Hello')
+    await store.sendReply('1', 'Hello')
+    expect(post).toHaveBeenCalledWith('/emails/1/reply', { style: 'formal' })
+    expect(post).toHaveBeenCalledWith('/emails/1/draft', { body: 'Hello' })
+    expect(post).toHaveBeenCalledWith('/emails/1/send', { body: 'Hello', confirm: true })
   })
 })
