@@ -1,14 +1,26 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PillButton from '../components/PillButton.vue'
 import TextField from '../components/TextField.vue'
+import { isAxiosError } from 'axios'
 import { getErrorMessage } from '../services/errors'
 import { validatePassword } from '../services/validation'
 import { useAuthStore } from '../stores/auth'
+import { useGmailStore } from '../stores/gmail'
 import { useToastStore } from '../stores/toast'
 
 const auth = useAuthStore()
 const toast = useToastStore()
+const gmail = useGmailStore()
+const route = useRoute()
+const router = useRouter()
+
+const gmailLoading = ref(false)
+const gmailError = ref('')
+const connecting = ref(false)
+const confirmingId = ref<string | null>(null)
+const disconnectingId = ref<string | null>(null)
 
 const fullName = ref('')
 const loading = ref(false)
@@ -76,8 +88,52 @@ async function saveProfile() {
   }
 }
 
+async function loadGmail() {
+  gmailLoading.value = true
+  gmailError.value = ''
+  try {
+    await gmail.load()
+  } catch (e) {
+    gmailError.value = getErrorMessage(e, 'Could not load connected accounts.')
+  } finally {
+    gmailLoading.value = false
+  }
+}
+
+async function connectGmail() {
+  connecting.value = true
+  try {
+    window.location.assign(await gmail.authorizeUrl())
+  } catch (e) {
+    connecting.value = false
+    const unavailable = isAxiosError(e) && e.response?.status === 503
+    toast.push(
+      unavailable ? 'Gmail connection is not configured on the server.' : getErrorMessage(e),
+      'error',
+    )
+  }
+}
+
+async function disconnectGmail(id: string) {
+  disconnectingId.value = id
+  try {
+    await gmail.disconnect(id)
+    toast.push('Gmail account disconnected.')
+  } catch (e) {
+    toast.push(getErrorMessage(e), 'error')
+  } finally {
+    disconnectingId.value = null
+    confirmingId.value = null
+  }
+}
+
 onMounted(() => {
   if (!auth.user) load()
+  loadGmail()
+  const result = route.query.gmail
+  if (result === 'connected') toast.push('Gmail account connected.')
+  else if (result === 'error') toast.push('Could not connect Gmail. Try again.', 'error')
+  if (result) router.replace({ query: {} })
 })
 </script>
 
@@ -105,6 +161,55 @@ onMounted(() => {
         <p v-if="saveError" role="alert" class="text-sm text-error">{{ saveError }}</p>
         <PillButton type="submit" :loading="saving">Save changes</PillButton>
       </form>
+    </section>
+
+    <section class="mt-6 rounded-card bg-paper-2 p-6">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-base font-semibold text-ink">Gmail</h2>
+        <PillButton :loading="connecting" @click="connectGmail">Connect Gmail</PillButton>
+      </div>
+
+      <div v-if="gmailLoading && !gmail.accounts.length" class="mt-4 animate-pulse space-y-3" aria-label="Loading accounts">
+        <div class="h-4 w-2/3 rounded-full bg-paper-3" />
+        <div class="h-4 w-1/2 rounded-full bg-paper-3" />
+      </div>
+      <div v-else-if="gmailError" class="mt-4">
+        <p role="alert" class="text-sm text-error">{{ gmailError }}</p>
+        <PillButton class="mt-3" :loading="gmailLoading" @click="loadGmail">Try again</PillButton>
+      </div>
+      <p v-else-if="!gmail.accounts.length" class="mt-4 text-sm text-ink-2">
+        No Gmail accounts connected yet. Connect one to sync your mail.
+      </p>
+      <ul v-else class="mt-4">
+        <li
+          v-for="account in gmail.accounts"
+          :key="account.id"
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3 last:border-b-0"
+        >
+          <span class="min-w-0 truncate text-sm text-ink">{{ account.email_address }}</span>
+          <span v-if="confirmingId === account.id" class="flex items-center gap-2">
+            <PillButton :loading="disconnectingId === account.id" @click="disconnectGmail(account.id)">
+              Confirm
+            </PillButton>
+            <button
+              type="button"
+              class="h-9 rounded-full px-4 text-sm font-medium text-muted hover:bg-paper-3 hover:text-ink"
+              :disabled="disconnectingId === account.id"
+              @click="confirmingId = null"
+            >
+              Cancel
+            </button>
+          </span>
+          <button
+            v-else
+            type="button"
+            class="h-9 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3"
+            @click="confirmingId = account.id"
+          >
+            Disconnect
+          </button>
+        </li>
+      </ul>
     </section>
 
     <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
