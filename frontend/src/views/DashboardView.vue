@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import PillButton from '../components/PillButton.vue'
+import { api } from '../services/api'
 import { dayOf, formatDay, isOverdue, localDay } from '../services/dates'
+import { getErrorMessage } from '../services/errors'
 import { useFollowUpsStore } from '../stores/followups'
 import { useTasksStore } from '../stores/tasks'
 import type { Task } from '../types/task'
 
 const WINDOW_DAYS = 7
+
+interface AgentStats {
+  runs: number
+  errors: number
+  error_rate: number
+  avg_duration_ms: number | null
+}
 
 const tasks = useTasksStore()
 const followUps = useFollowUpsStore()
@@ -40,9 +49,36 @@ const reminders = computed(() => [
 const nextDeadlines = computed(() => [...dueToday.value, ...upcoming.value].slice(0, 5))
 const hasReminders = computed(() => reminders.value.some((group) => group.tasks.length))
 
+const agentStats = ref<AgentStats | null>(null)
+const agentLoading = ref(false)
+const agentError = ref('')
+
+async function loadAgentStats() {
+  agentLoading.value = true
+  agentError.value = ''
+  try {
+    agentStats.value = (await api.get<AgentStats>('/analytics/agent')).data
+  } catch (e) {
+    agentError.value = getErrorMessage(e, 'Could not load assistant stats.')
+  } finally {
+    agentLoading.value = false
+  }
+}
+
+const agentCards = computed(() => {
+  const data = agentStats.value
+  if (!data) return []
+  return [
+    { label: 'Requests', value: String(data.runs) },
+    { label: 'Failed', value: `${Math.round(data.error_rate * 100)}%` },
+    { label: 'Avg response', value: data.avg_duration_ms === null ? '—' : `${(data.avg_duration_ms / 1000).toFixed(1)} s` },
+  ]
+})
+
 function reload() {
   tasks.load()
   followUps.load()
+  loadAgentStats()
 }
 
 onMounted(reload)
@@ -112,6 +148,26 @@ onMounted(reload)
           <RouterLink to="/tasks" class="mt-3 inline-block text-sm font-semibold text-accent-deep underline">Open Tasks</RouterLink>
         </div>
       </div>
+    </div>
+
+    <div class="mt-4 rounded-card bg-paper-2 p-4">
+      <h2 class="text-sm font-semibold text-ink">Assistant</h2>
+      <div v-if="agentLoading && !agentStats" class="mt-3 h-12 animate-pulse rounded-card bg-paper-3" aria-label="Loading assistant stats" />
+      <div v-else-if="agentError" class="mt-3 text-sm">
+        <p role="alert" class="text-error">{{ agentError }}</p>
+        <button type="button" class="mt-2 font-semibold text-accent-deep underline" @click="loadAgentStats">Try again</button>
+      </div>
+      <p v-else-if="!agentStats?.runs" class="mt-3 text-sm text-muted">
+        No assistant requests yet. Ask something in <RouterLink to="/assistant" class="font-semibold text-accent-deep underline">Assistant</RouterLink>.
+      </p>
+      <dl v-else class="mt-3 grid grid-cols-3 gap-4">
+        <div v-for="card in agentCards" :key="card.label">
+          <dt class="text-sm text-ink-2">{{ card.label }}</dt>
+          <dd class="mt-1 text-2xl font-semibold tracking-tight" :class="card.label === 'Failed' && agentStats.errors ? 'text-error' : 'text-ink'">
+            {{ card.value }}
+          </dd>
+        </div>
+      </dl>
     </div>
   </section>
 </template>
