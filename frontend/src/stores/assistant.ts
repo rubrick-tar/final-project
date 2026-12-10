@@ -134,6 +134,12 @@ export const useAssistantStore = defineStore('assistant', () => {
     return data
   }
 
+  async function remove(id: string) {
+    await api.delete(`/agent/conversations/${id}`)
+    conversations.value = conversations.value.filter((conversation) => conversation.id !== id)
+    if (activeId.value === id) newChat()
+  }
+
   return {
     conversations,
     conversationsLoading,
@@ -150,5 +156,6 @@ export const useAssistantStore = defineStore('assistant', () => {
     newChat,
     send,
     resolve,
+    remove,
   }
 })

@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
-import { LoaderCircle, Plus, Send, Wrench } from '@lucide/vue'
+import { LoaderCircle, Plus, Send, Trash2, Wrench } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
 import { getErrorMessage } from '../services/errors'
 import { useAssistantStore } from '../stores/assistant'
 import { useToastStore } from '../stores/toast'
-import type { Approval } from '../types/assistant'
+import type { Approval, Conversation } from '../types/assistant'
 
 const store = useAssistantStore()
 const toast = useToastStore()
 const draft = ref('')
 const thread = ref<HTMLElement | null>(null)
 const resolving = ref('')
+const deleteDialog = ref<HTMLDialogElement | null>(null)
+const deleteTarget = ref<Conversation | null>(null)
 
 const outlineButton =
   'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
@@ -65,6 +67,22 @@ async function resolve(approval: Approval, action: 'approve' | 'reject') {
   }
 }
 
+function askDelete(conversation: Conversation) {
+  deleteTarget.value = conversation
+  deleteDialog.value?.showModal()
+}
+
+async function confirmDelete() {
+  const conversation = deleteTarget.value
+  deleteDialog.value?.close()
+  if (!conversation) return
+  try {
+    await store.remove(conversation.id)
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'Could not delete the conversation.'), 'error')
+  }
+}
+
 watch(
   () => [store.items.length, store.items[store.items.length - 1]],
   async () => {
@@ -97,15 +115,24 @@ onMounted(() => store.loadConversations())
       </div>
       <p v-else-if="!store.conversations.length" class="mt-4 text-sm text-muted">No conversations yet.</p>
       <ul v-else class="mt-4" aria-label="Conversations">
-        <li v-for="conversation in store.conversations" :key="conversation.id">
+        <li v-for="conversation in store.conversations" :key="conversation.id" class="flex items-center gap-1">
           <button
             type="button"
-            class="block w-full truncate rounded-full px-3 py-2 text-left text-sm hover:bg-paper-3"
+            class="block min-w-0 flex-1 truncate rounded-full px-3 py-2 text-left text-sm hover:bg-paper-3"
             :class="conversation.id === store.activeId ? 'bg-paper-3 font-semibold text-ink' : 'text-ink-2'"
             :disabled="store.sending"
             @click="store.open(conversation.id)"
           >
             {{ conversation.title || 'Untitled' }}
+          </button>
+          <button
+            type="button"
+            class="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-paper-3 hover:text-error disabled:opacity-50"
+            :aria-label="`Delete conversation ${conversation.title || 'Untitled'}`"
+            :disabled="store.sending"
+            @click="askDelete(conversation)"
+          >
+            <Trash2 class="size-4" aria-hidden="true" />
           </button>
         </li>
       </ul>
@@ -175,5 +202,15 @@ onMounted(() => store.loadConversations())
         </PillButton>
       </form>
     </div>
+
+    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40">
+      <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
+      <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
+      <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
+        <PillButton @click="confirmDelete">Delete</PillButton>
+      </div>
+    </dialog>
   </section>
 </template>
