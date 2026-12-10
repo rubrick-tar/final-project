@@ -150,7 +150,7 @@ onMounted(() => store.loadConversations())
         </div>
         <div v-else-if="!store.items.length" class="py-12 text-center">
           <h2 class="text-lg font-semibold text-ink">Ask about your mail and tasks</h2>
-          <p class="mt-1 text-sm text-ink-2">For example: "Find emails with tasks and add them to my task list".</p>
+          <p class="mt-1 text-sm text-ink-2">For example: “Find emails with tasks and add them to my task list.”</p>
         </div>
         <template v-else>
         <template v-for="(item, index) in store.items" :key="index">
@@ -192,7 +192,7 @@ onMounted(() => store.loadConversations())
           rows="2"
           maxlength="4000"
           aria-label="Message"
-          placeholder="Message the assistant"
+          placeholder="Message the assistant…"
           class="min-w-0 flex-1 resize-none rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
           @keydown="onKeydown"
         />

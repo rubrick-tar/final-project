@@ -87,6 +87,11 @@ function onDragStart(event: DragEvent, task: Task) {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
+function onDragLeave(event: DragEvent) {
+  const column = event.currentTarget as HTMLElement
+  if (!column.contains(event.relatedTarget as Node | null)) dragOver.value = null
+}
+
 function onDrop(event: DragEvent, status: TaskStatus) {
   dragOver.value = null
   const id = event.dataTransfer?.getData('text/plain')
@@ -168,12 +173,12 @@ onMounted(() => store.load())
         class="min-h-32 rounded-card bg-paper-2 p-4 transition-colors"
         :class="dragOver === column.status ? 'outline-2 -outline-offset-2 outline-accent' : ''"
         @dragover.prevent="dragOver = column.status"
-        @dragleave="dragOver = null"
+        @dragleave="onDragLeave"
         @drop.prevent="onDrop($event, column.status)"
       >
         <h2 class="flex items-center justify-between text-sm font-semibold text-ink">
           {{ column.label }}
-          <span class="text-muted">{{ inColumn(column.status).length }}</span>
+          <span class="tabular-nums text-muted">{{ inColumn(column.status).length }}</span>
         </h2>
         <ul class="mt-3 space-y-3">
           <li
@@ -230,7 +235,7 @@ onMounted(() => store.load())
           <h2 id="task-form-title" class="text-lg font-semibold">{{ form.id ? 'Edit task' : 'New task' }}</h2>
           <div>
             <label for="task-title" class="text-sm text-ink-2">Title</label>
-            <input id="task-title" v-model="form.title" maxlength="255" :class="field" />
+            <input id="task-title" v-model="form.title" maxlength="255" autocomplete="off" :class="field" />
           </div>
           <div>
             <label for="task-description" class="text-sm text-ink-2">Description</label>

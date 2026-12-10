@@ -160,7 +160,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       <input
         v-model="store.filters.q"
         type="search"
-        placeholder="Search mail"
+        placeholder="Search mail…"
+        autocomplete="off"
         aria-label="Search mail"
         class="h-9 w-full max-w-md rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
       />
@@ -310,6 +311,7 @@ onBeforeUnmount(() => clearTimeout(timer))
               <input
                 v-model="item.title"
                 maxlength="255"
+                autocomplete="off"
                 :aria-label="`Task title ${index + 1}`"
                 :disabled="item.added"
                 class="h-9 min-w-0 flex-1 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2"
@@ -353,7 +355,7 @@ onBeforeUnmount(() => clearTimeout(timer))
             rows="8"
             maxlength="4000"
             aria-label="Reply text"
-            placeholder="Write your reply or generate one with AI."
+            placeholder="Write your reply or generate one with AI…"
             class="w-full rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
           />
           <div class="flex flex-wrap justify-end gap-2">

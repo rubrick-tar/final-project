@@ -30,6 +30,22 @@
     overflow-x: clip;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button,
+  [role="option"] {
+    touch-action: manipulation;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
   body {
     background-color: var(--color-paper);
     color: var(--color-ink);
