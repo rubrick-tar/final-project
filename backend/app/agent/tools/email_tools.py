@@ -14,7 +14,7 @@ MAX_RESULTS = 20
 NOT_FOUND = "Email not found."
 
 
-async def _owned_email(ctx: RunContext[AgentDeps], email_id: str) -> Email | None:
+async def owned_email(ctx: RunContext[AgentDeps], email_id: str) -> Email | None:
     try:
         key = uuid.UUID(email_id)
     except ValueError:
@@ -58,7 +58,7 @@ async def get_email_details(ctx: RunContext[AgentDeps], email_id: str) -> dict |
     Args:
         email_id: The email id from search_emails.
     """
-    email = await _owned_email(ctx, email_id)
+    email = await owned_email(ctx, email_id)
     if email is None:
         return NOT_FOUND
     return {
@@ -75,7 +75,7 @@ async def summarize_email(ctx: RunContext[AgentDeps], email_id: str) -> str:
     Args:
         email_id: The email id from search_emails.
     """
-    email = await _owned_email(ctx, email_id)
+    email = await owned_email(ctx, email_id)
     if email is None:
         return NOT_FOUND
     return await email_summary.summarize_email(ctx.deps.db, email, ctx.deps.llm)
@@ -90,7 +90,7 @@ async def generate_reply(
         email_id: The email id from search_emails.
         style: The tone of the reply.
     """
-    email = await _owned_email(ctx, email_id)
+    email = await owned_email(ctx, email_id)
     if email is None:
         return NOT_FOUND
     return await email_reply.generate_reply(email, style, ctx.deps.llm)
@@ -103,7 +103,7 @@ async def save_email_draft(ctx: RunContext[AgentDeps], email_id: str, body: str)
         email_id: The email id from search_emails.
         body: The full reply text.
     """
-    email = await _owned_email(ctx, email_id)
+    email = await owned_email(ctx, email_id)
     if email is None:
         return NOT_FOUND
     body = body.strip()
