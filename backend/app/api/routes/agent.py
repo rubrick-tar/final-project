@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.agent import AgentDeps, get_agent
+from app.agent.agent import get_agent
+from app.agent.deps import AgentDeps
 from app.api.deps import get_current_user
 from app.api.routes.emails import llm_http_error
 from app.database.session import get_db

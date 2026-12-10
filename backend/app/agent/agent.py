@@ -1,24 +1,15 @@
-import uuid
-from dataclasses import dataclass
 from functools import lru_cache
 
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.deps import AgentDeps
 from app.agent.prompt_loader import load_prompt
 from app.agent.tools import TOOLS
 from app.core.config import get_settings
-from app.llm.provider import LLMNotConfiguredError, LLMProvider
-
-
-@dataclass
-class AgentDeps:
-    db: AsyncSession
-    user_id: uuid.UUID
-    llm: LLMProvider
+from app.llm.provider import LLMNotConfiguredError
 
 
 def build_agent(model: Model) -> Agent[AgentDeps, str]:
