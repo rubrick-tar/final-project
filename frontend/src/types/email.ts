@@ -1,0 +1,25 @@
+export interface Email {
+  id: string
+  connected_account_id: string
+  thread_id: string | null
+  sender: string
+  subject: string
+  snippet: string
+  received_at: string
+  has_attachments: boolean
+  is_read: boolean
+  summary: string | null
+}
+
+export interface EmailPage {
+  items: Email[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface EmailFilters {
+  q: string
+  unreadOnly: boolean
+  attachmentsOnly: boolean
+}

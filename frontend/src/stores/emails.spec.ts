@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { api } from '../services/api'
+import { useEmailsStore } from './emails'
+
+vi.mock('../services/api', () => ({
+  api: { get: vi.fn(), post: vi.fn() },
+  setAuthFailureHandler: vi.fn(),
+}))
+
+const get = vi.mocked(api.get)
+const post = vi.mocked(api.post)
+
+function email(id: string) {
+  return {
+    id,
+    connected_account_id: 'a',
+    thread_id: null,
+    sender: 'Olena <o@example.com>',
+    subject: `Subject ${id}`,
+    snippet: 'text',
+    received_at: '2026-01-01T10:00:00Z',
+    has_attachments: false,
+    is_read: false,
+    summary: null,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  setActivePinia(createPinia())
+})
+
+describe('emails store', () => {
+  it('loads the first page', async () => {
+    get.mockResolvedValue({ data: { items: [email('1'), email('2')], total: 2, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    await store.load()
+    expect(store.items).toHaveLength(2)
+    expect(store.hasMore).toBe(false)
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0 } })
+  })
+
+  it('maps filters to query params', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters = { q: ' invoice ', unreadOnly: true, attachmentsOnly: true }
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', {
+      params: { limit: 25, offset: 0, q: 'invoice', is_read: false, has_attachments: true },
+    })
+  })
+
+  it('appends the next page using the current length as offset', async () => {
+    get.mockResolvedValueOnce({ data: { items: [email('1')], total: 2, limit: 25, offset: 0 } })
+    get.mockResolvedValueOnce({ data: { items: [email('2')], total: 2, limit: 25, offset: 1 } })
+    const store = useEmailsStore()
+    await store.load()
+    expect(store.hasMore).toBe(true)
+    await store.load(true)
+    expect(store.items.map((e) => e.id)).toEqual(['1', '2'])
+    expect(get).toHaveBeenLastCalledWith('/emails', { params: { limit: 25, offset: 1 } })
+  })
+
+  it('stores an error message when loading fails', async () => {
+    get.mockRejectedValue(new Error('boom'))
+    const store = useEmailsStore()
+    await store.load()
+    expect(store.error).toBe('Could not load your mail.')
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale response', async () => {
+    let resolveFirst: (v: unknown) => void = () => {}
+    get.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)))
+    get.mockResolvedValueOnce({ data: { items: [email('new')], total: 1, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    const first = store.load()
+    await store.load()
+    resolveFirst({ data: { items: [email('old')], total: 1, limit: 25, offset: 0 } })
+    await first
+    expect(store.items.map((e) => e.id)).toEqual(['new'])
+  })
+
+  it('clears the selection when the email disappears', async () => {
+    get.mockResolvedValueOnce({ data: { items: [email('1')], total: 1, limit: 25, offset: 0 } })
+    get.mockResolvedValueOnce({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    await store.load()
+    store.select('1')
+    expect(store.selected?.id).toBe('1')
+    await store.load()
+    expect(store.selectedId).toBeNull()
+  })
+
+  it('syncs and reloads', async () => {
+    post.mockResolvedValue({ data: { created: 3 } })
+    get.mockResolvedValue({ data: { items: [email('1')], total: 1, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    expect(await store.sync()).toBe(3)
+    expect(post).toHaveBeenCalledWith('/emails/sync')
+    expect(store.items).toHaveLength(1)
+    expect(store.syncing).toBe(false)
+  })
+})
