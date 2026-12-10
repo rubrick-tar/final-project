@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import PillButton from '../components/PillButton.vue'
 import TextField from '../components/TextField.vue'
 import { getErrorMessage } from '../services/errors'
+import { validatePassword } from '../services/validation'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 
@@ -14,6 +15,11 @@ const loading = ref(false)
 const loadError = ref('')
 const saving = ref(false)
 const saveError = ref('')
+
+const currentPassword = ref('')
+const newPassword = ref('')
+const changing = ref(false)
+const passwordError = ref('')
 
 watch(
   () => auth.user,
@@ -32,6 +38,28 @@ async function load() {
     loadError.value = getErrorMessage(e, 'Could not load your profile.')
   } finally {
     loading.value = false
+  }
+}
+
+async function changePassword() {
+  passwordError.value = ''
+  if (newPassword.value === currentPassword.value) {
+    passwordError.value = 'New password must be different from the current one.'
+    return
+  }
+  const problem = validatePassword(newPassword.value)
+  if (problem) {
+    passwordError.value = problem
+    return
+  }
+  changing.value = true
+  try {
+    await auth.changePassword(currentPassword.value, newPassword.value)
+    toast.push('Password changed. Sign in with your new password.')
+  } catch (e) {
+    passwordError.value = getErrorMessage(e)
+  } finally {
+    changing.value = false
   }
 }
 
@@ -76,6 +104,36 @@ onMounted(() => {
         <TextField v-model="fullName" label="Full name" autocomplete="name" :disabled="saving" />
         <p v-if="saveError" role="alert" class="text-sm text-error">{{ saveError }}</p>
         <PillButton type="submit" :loading="saving">Save changes</PillButton>
+      </form>
+    </section>
+
+    <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
+      <h2 class="text-base font-semibold text-ink">Change password</h2>
+      <form class="mt-5 space-y-4" @submit.prevent="changePassword">
+        <TextField
+          v-model="currentPassword"
+          label="Current password"
+          type="password"
+          autocomplete="current-password"
+          required
+          :disabled="changing"
+        />
+        <div>
+          <TextField
+            v-model="newPassword"
+            label="New password"
+            type="password"
+            autocomplete="new-password"
+            required
+            :disabled="changing"
+          />
+          <p class="mt-1 text-xs text-muted">
+            At least 12 characters with an uppercase letter, a lowercase letter and a digit.
+          </p>
+        </div>
+        <p class="text-xs text-muted">Changing your password signs you out on all devices.</p>
+        <p v-if="passwordError" role="alert" class="text-sm text-error">{{ passwordError }}</p>
+        <PillButton type="submit" :loading="changing">Change password</PillButton>
       </form>
     </section>
   </section>
