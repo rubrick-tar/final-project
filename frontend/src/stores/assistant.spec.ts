@@ -92,6 +92,17 @@ describe('assistant store', () => {
     expect(store.sending).toBe(false)
   })
 
+  it('treats a stream that ends without a reply as an error', async () => {
+    stream.mockImplementation(async (_body, onEvent) => {
+      onEvent('tool_call', { id: 'c1', name: 'update_task', args: '{}' })
+    })
+    const store = useAssistantStore()
+
+    expect(await store.send('Hi')).toBe(false)
+    expect(store.items).toEqual([])
+    expect(store.sendError).toBe('The assistant stopped unexpectedly. Try again.')
+  })
+
   it('shows a connection error when the stream cannot start', async () => {
     stream.mockRejectedValue(new TypeError('Failed to fetch'))
     const store = useAssistantStore()

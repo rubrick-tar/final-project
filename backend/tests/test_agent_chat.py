@@ -1,6 +1,6 @@
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import select
 
@@ -8,6 +8,7 @@ from app.agent.agent import build_agent
 from app.api.routes.agent import agent_dependency
 from app.main import app
 from app.models import AgentMessage, Conversation
+from app.services.agent_chat import AGENT_LIMITS
 from tests.test_classification_routes import OTHER, login
 
 
@@ -96,6 +97,26 @@ async def test_model_errors_are_mapped_and_nothing_is_saved(client, session_make
 
     response = await chat(client, headers)
     assert response.status_code == code
+    async with session_maker() as db:
+        assert (await db.execute(select(Conversation))).first() is None
+
+
+async def test_endless_tool_loop_is_stopped_by_step_limit(client, session_maker):
+    calls = []
+
+    async def loop(messages, info):
+        calls.append(messages)
+        return ModelResponse(parts=[ToolCallPart("search_emails", {"query": "x"}, tool_call_id=f"c{len(calls)}")])
+
+    app.dependency_overrides[agent_dependency] = lambda: build_agent(FunctionModel(loop))
+    try:
+        _, headers = await login(client)
+        response = await chat(client, headers)
+    finally:
+        app.dependency_overrides.pop(agent_dependency, None)
+
+    assert response.status_code == 502
+    assert len(calls) <= AGENT_LIMITS.request_limit
     async with session_maker() as db:
         assert (await db.execute(select(Conversation))).first() is None
 
