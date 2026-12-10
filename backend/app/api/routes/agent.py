@@ -115,6 +115,14 @@ async def list_messages(
     return await agent_chat.list_messages(db, await get_owned_conversation(db, conversation_id, current_user))
 
 
+@router.delete("/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_conversation(
+    conversation_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    await db.delete(await get_owned_conversation(db, conversation_id, current_user))
+    await db.commit()
+
+
 @router.get("/approvals", response_model=list[ApprovalRead])
 async def list_approvals(
     status_filter: Literal["pending", "approved", "rejected"] | None = Query(None, alias="status"),

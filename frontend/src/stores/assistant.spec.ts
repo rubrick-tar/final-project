@@ -5,7 +5,7 @@ import { StreamError, streamChat } from '../services/agentStream'
 import { toChatItems, useAssistantStore } from './assistant'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
@@ -16,6 +16,7 @@ vi.mock('../services/agentStream', async (original) => ({
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
+const del = vi.mocked(api.delete)
 const stream = vi.mocked(streamChat)
 
 const approval = {
@@ -129,6 +130,22 @@ describe('assistant store', () => {
     store.approvals = [approval as never]
     await store.resolve('a1', 'approve')
     expect(post).toHaveBeenCalledWith('/agent/approvals/a1/approve')
+    expect(store.approvals).toEqual([])
+  })
+
+  it('deletes a conversation and clears it when it is open', async () => {
+    del.mockResolvedValue({ data: null })
+    const store = useAssistantStore()
+    store.conversations = [{ id: 'c1' }, { id: 'c2' }] as never
+    store.activeId = 'c1'
+    store.items = [{ kind: 'user', text: 'Hi' }]
+    store.approvals = [approval as never]
+
+    await store.remove('c1')
+    expect(del).toHaveBeenCalledWith('/agent/conversations/c1')
+    expect(store.conversations).toEqual([{ id: 'c2' }])
+    expect(store.activeId).toBeNull()
+    expect(store.items).toEqual([])
     expect(store.approvals).toEqual([])
   })
 })
