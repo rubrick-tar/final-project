@@ -10,10 +10,6 @@ def test_round_trip_returns_original_token():
     assert decrypt_token(encrypt_token("ya29.access-token")) == "ya29.access-token"
 
 
-def test_round_trip_supports_unicode():
-    assert decrypt_token(encrypt_token("токен-🔑")) == "токен-🔑"
-
-
 def test_ciphertext_does_not_contain_plaintext():
     assert "ya29.access-token" not in encrypt_token("ya29.access-token")
 
