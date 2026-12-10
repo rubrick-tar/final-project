@@ -6,14 +6,44 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.database.session import get_db
-from app.models import ConnectedAccount, Email, User
-from app.schemas.email import EmailPage, EmailRead, SyncResult
+from app.llm.client import get_llm_provider
+from app.llm.provider import LLMError, LLMNotConfiguredError, LLMProvider, LLMRateLimitError, LLMUnavailableError
+from app.models import ConnectedAccount, Email, EmailCategory, User
+from app.schemas.email import ClassificationRead, EmailPage, EmailRead, SyncResult
+from app.services import email_classification
+from app.services.email_classification import Classification
 from app.services import gmail as gmail_service
 from app.services.email_sync import sync_emails
 from app.services.gmail_provider import GmailProvider
 from app.services.mail_provider import MailProvider, MailProviderError
 
 router = APIRouter(prefix="/emails", tags=["emails"])
+
+
+def llm_http_error(error: LLMError) -> HTTPException:
+    if isinstance(error, LLMNotConfiguredError):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM is not configured")
+    if isinstance(error, LLMRateLimitError):
+        return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "LLM rate limit reached, try again later")
+    if isinstance(error, LLMUnavailableError):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM is unavailable, try again later")
+    return HTTPException(status.HTTP_502_BAD_GATEWAY, "LLM returned an invalid response")
+
+
+def to_read(email: Email, record: EmailCategory | None) -> EmailRead:
+    item = EmailRead.model_validate(email)
+    if record is not None:
+        item.category = record.category
+        item.priority = record.priority
+    return item
+
+
+async def get_owned_email(db: AsyncSession, email_id: UUID, user: User) -> Email:
+    result = await db.execute(select(Email).where(Email.id == email_id, Email.user_id == user.id))
+    email = result.scalar_one_or_none()
+    if email is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Email not found")
+    return email
 
 
 async def get_provider(db: AsyncSession, account: ConnectedAccount) -> MailProvider:
@@ -60,15 +90,43 @@ async def list_emails(
 
     total = await db.scalar(select(func.count()).select_from(Email).where(*conditions))
     result = await db.execute(
-        select(Email).where(*conditions).order_by(Email.received_at.desc(), Email.id).limit(limit).offset(offset)
+        select(Email, EmailCategory)
+        .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
+        .where(*conditions)
+        .order_by(Email.received_at.desc(), Email.id)
+        .limit(limit)
+        .offset(offset)
     )
-    return EmailPage(items=list(result.scalars()), total=total, limit=limit, offset=offset)
+    items = [to_read(email, record) for email, record in result.all()]
+    return EmailPage(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get("/{email_id}", response_model=EmailRead)
 async def read_email(email_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Email).where(Email.id == email_id, Email.user_id == current_user.id))
-    email = result.scalar_one_or_none()
-    if email is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Email not found")
-    return email
+    email = await get_owned_email(db, email_id, current_user)
+    return to_read(email, await email_classification.get_classification(db, email))
+
+
+@router.post("/{email_id}/classify", response_model=ClassificationRead)
+async def classify(
+    email_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    llm: LLMProvider = Depends(get_llm_provider),
+):
+    email = await get_owned_email(db, email_id, current_user)
+    try:
+        return await email_classification.classify_email(db, email, llm)
+    except LLMError as error:
+        raise llm_http_error(error) from error
+
+
+@router.put("/{email_id}/classification", response_model=ClassificationRead)
+async def update_classification(
+    email_id: UUID,
+    body: Classification,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    email = await get_owned_email(db, email_id, current_user)
+    return await email_classification.set_manual_classification(db, email, body)

@@ -17,6 +17,8 @@ class EmailRead(BaseModel):
     has_attachments: bool
     is_read: bool
     summary: str | None
+    category: str | None = None
+    priority: str | None = None
 
 
 class EmailPage(BaseModel):
@@ -28,3 +30,11 @@ class EmailPage(BaseModel):
 
 class SyncResult(BaseModel):
     created: int
+
+
+class ClassificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    category: str
+    priority: str
+    is_manual: bool
