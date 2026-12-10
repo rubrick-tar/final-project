@@ -46,3 +46,14 @@ class TaskRead(BaseModel):
     due_date: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class TaskSuggestion(BaseModel):
+    title: Title
+    description: Description | None = None
+    priority: Priority = "medium"
+    due_date: datetime | None = None
+
+
+class TaskSuggestions(BaseModel):
+    suggestions: list[TaskSuggestion]
