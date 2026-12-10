@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 from pydantic_ai import Agent, AgentRunResult
-from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError
+from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError, UsageLimitExceeded
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
@@ -22,6 +22,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.run import AgentRunResultEvent
+from pydantic_ai.usage import UsageLimits
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +37,7 @@ TITLE_CHARS = 80
 MAX_TOOL_CONTENT = 4000
 CONVERSATIONS_LIMIT = 50
 MESSAGES_LIMIT = 500
+AGENT_LIMITS = UsageLimits(request_limit=8, tool_calls_limit=12)
 
 
 async def get_conversation(db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID) -> Conversation | None:
@@ -67,6 +69,8 @@ def to_llm_error(error: AgentRunError) -> LLMError:
             return LLMRateLimitError("LLM rate limit or quota exceeded")
         if error.status_code >= 500:
             return LLMUnavailableError("LLM provider error")
+    elif isinstance(error, UsageLimitExceeded):
+        logger.warning("Agent run stopped: %s", error)
     elif isinstance(error, ModelAPIError):
         logger.warning("Agent model request failed: %s", type(error).__name__)
         return LLMUnavailableError("LLM request failed")
@@ -134,7 +138,7 @@ async def _save_turn(
 async def chat(deps: AgentDeps, agent: Agent[AgentDeps, str], message: str, conversation: Conversation) -> str:
     history = await load_history(deps.db, conversation)
     try:
-        result = await agent.run(message, deps=deps, message_history=history)
+        result = await agent.run(message, deps=deps, message_history=history, usage_limits=AGENT_LIMITS)
     except AgentRunError as error:
         raise to_llm_error(error) from error
     return await _save_turn(deps, conversation, message, result)
@@ -146,7 +150,9 @@ async def stream_chat(
     history = await load_history(deps.db, conversation)
     result = None
     try:
-        async with agent.run_stream_events(message, deps=deps, message_history=history) as events:
+        async with agent.run_stream_events(
+            message, deps=deps, message_history=history, usage_limits=AGENT_LIMITS
+        ) as events:
             async for event in events:
                 if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart) and event.part.content:
                     yield "text", {"delta": event.part.content}
