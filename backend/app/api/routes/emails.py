@@ -205,7 +205,8 @@ async def reply_via_provider(db: AsyncSession, email: Email, text: str, send: bo
     account = await db.get(ConnectedAccount, email.connected_account_id)
     try:
         provider = await get_provider(db, account)
+        recipient = await provider.reply_recipient(email.provider_message_id, account.email_address)
         action = provider.send_message if send else provider.create_draft
-        return await action(email.sender, reply_subject(email.subject), text, email.thread_id)
+        return await action(recipient or email.sender, reply_subject(email.subject), text, email.thread_id)
     except (gmail_service.GmailOAuthError, MailProviderError) as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Mail provider request failed") from error

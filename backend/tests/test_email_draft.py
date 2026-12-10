@@ -21,6 +21,11 @@ class DraftProvider:
         self.calls = []
         self.sent = []
 
+    async def reply_recipient(self, message_id, own_address):
+        if self.fail:
+            raise MailProviderError("down")
+        return "boss@example.com"
+
     async def create_draft(self, to, subject, body, thread_id):
         if self.fail:
             raise MailProviderError("down")
@@ -198,3 +203,28 @@ async def test_gmail_error_is_logged_without_credentials(monkeypatch, caplog):
 
     assert "403" in caplog.text and "Insufficient Permission" in caplog.text
     assert "secret-token" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"From": "Boss <boss@example.com>", "To": "me@example.com"}, "Boss <boss@example.com>"),
+        ({"From": "Boss <boss@example.com>", "Reply-To": "team@example.com"}, "team@example.com"),
+        ({"From": "Me <ME@example.com>", "To": "Ann <ann@example.com>, bob@example.com"}, "Ann <ann@example.com>, bob@example.com"),
+        ({"From": "me@example.com"}, "me@example.com"),
+    ],
+)
+async def test_reply_goes_to_the_other_party(monkeypatch, headers, expected):
+    real_client = httpx.AsyncClient
+    payload = {"payload": {"headers": [{"name": name, "value": value} for name, value in headers.items()]}}
+    handler = lambda request: httpx.Response(200, json=payload)
+    monkeypatch.setattr(
+        gmail_provider,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+
+    assert await GmailProvider("token").reply_recipient("m1", "me@example.com") == expected

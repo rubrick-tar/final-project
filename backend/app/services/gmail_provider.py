@@ -2,6 +2,7 @@ import base64
 import logging
 from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import getaddresses, parseaddr
 
 import httpx
 
@@ -56,6 +57,21 @@ class GmailProvider:
             has_attachments=any(part.get("filename") for part in payload.get("parts", [])),
             is_read="UNREAD" not in data.get("labelIds", []),
         )
+
+    async def reply_recipient(self, message_id: str, own_address: str) -> str:
+        data = await self._get(
+            f"/messages/{message_id}",
+            {"format": "metadata", "metadataHeaders": ["From", "Reply-To", "To"], "fields": "payload/headers"},
+        )
+        headers = {header["name"].lower(): header["value"] for header in data.get("payload", {}).get("headers", [])}
+        sender = headers.get("from", "")
+        if headers.get("reply-to"):
+            return headers["reply-to"]
+        if parseaddr(sender)[1].lower() == own_address.lower():
+            recipients = [address for address in getaddresses([headers.get("to", "")]) if address[1]]
+            if recipients:
+                return ", ".join(f"{name} <{address}>" if name else address for name, address in recipients)
+        return sender
 
     async def create_draft(self, to: str, subject: str, body: str, thread_id: str | None) -> str:
         data = await self._request("POST", "/drafts", json={"message": _message(to, subject, body, thread_id)})
