@@ -2,13 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenPair, UserRead
+from app.schemas.auth import LoginRequest, RefreshRequest, RegisterRequest, TokenPair, UserRead
 from app.services.auth import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    InvalidRefreshTokenError,
     authenticate_user,
     issue_token_pair,
     register_user,
+    rotate_refresh_token,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -33,3 +35,15 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
     return await issue_token_pair(db, user)
+
+
+@router.post("/refresh", response_model=TokenPair)
+async def refresh(data: RefreshRequest, db: AsyncSession = Depends(get_db)):
+    try:
+        return await rotate_refresh_token(db, data.refresh_token)
+    except InvalidRefreshTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )

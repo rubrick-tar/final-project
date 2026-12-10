@@ -2,7 +2,7 @@ import asyncio
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from app.core.security import (
     create_access_token,
     generate_refresh_token,
     hash_password,
+    hash_refresh_token,
     verify_password,
 )
 from app.models import RefreshToken, User
@@ -24,6 +25,10 @@ class EmailAlreadyRegisteredError(Exception):
 
 
 class InvalidCredentialsError(Exception):
+    pass
+
+
+class InvalidRefreshTokenError(Exception):
     pass
 
 
@@ -68,3 +73,31 @@ async def issue_token_pair(db: AsyncSession, user: User) -> TokenPair:
         access_token=create_access_token(str(user.id)),
         refresh_token=refresh_token,
     )
+
+
+async def rotate_refresh_token(db: AsyncSession, raw_token: str) -> TokenPair:
+    token_hash = hash_refresh_token(raw_token)
+    stored = await db.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
+    )
+    if stored is None:
+        raise InvalidRefreshTokenError
+
+    now = datetime.now(timezone.utc)
+    if stored.revoked_at is not None:
+        await db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == stored.user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        await db.commit()
+        raise InvalidRefreshTokenError
+    if stored.expires_at <= now:
+        raise InvalidRefreshTokenError
+
+    user = await db.get(User, stored.user_id)
+    if user is None or not user.is_active:
+        raise InvalidRefreshTokenError
+
+    stored.revoked_at = now
+    return await issue_token_pair(db, user)
