@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
     token_encryption_key: str
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/gmail/callback"
+    frontend_url: str = "http://localhost:5173"
+    oauth_state_expire_minutes: int = 10
 
     @field_validator("token_encryption_key")
     @classmethod
