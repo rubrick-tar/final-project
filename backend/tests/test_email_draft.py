@@ -19,12 +19,19 @@ class DraftProvider:
     def __init__(self, fail=False):
         self.fail = fail
         self.calls = []
+        self.sent = []
 
     async def create_draft(self, to, subject, body, thread_id):
         if self.fail:
             raise MailProviderError("down")
         self.calls.append((to, subject, body, thread_id))
         return "d1"
+
+    async def send_message(self, to, subject, body, thread_id):
+        if self.fail:
+            raise MailProviderError("down")
+        self.sent.append((to, subject, body, thread_id))
+        return "s1"
 
 
 @pytest.fixture
@@ -113,3 +120,62 @@ async def test_gmail_provider_posts_draft_in_thread_without_header_injection(mon
     assert message["To"] == "Boss <boss@example.com> Bcc: spy@example.com"
     assert message["Subject"] == "Re: Report Bcc: x"
     assert message.get_payload(decode=True).decode(message.get_content_charset()).strip() == "Привіт"
+
+
+async def test_send_requires_explicit_confirmation(client, session_maker, provider):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+    for body in [{"body": "Hi"}, {"body": "Hi", "confirm": False}, {"body": "Hi", "confirm": "yes"}]:
+        assert (await client.post(f"/api/emails/{email_id}/send", headers=headers, json=body)).status_code == 422
+    assert provider.sent == []
+
+
+async def test_send_replies_in_thread(client, session_maker, provider):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    response = await client.post(f"/api/emails/{email_id}/send", headers=headers, json={"body": " Done. ", "confirm": True})
+
+    assert response.status_code == 200
+    assert response.json() == {"message_id": "s1"}
+    assert provider.sent == [("boss@example.com", "Re: Report", "Done.", None)]
+    assert provider.calls == []
+
+
+async def test_send_provider_failure_and_isolation(client, session_maker, provider):
+    other_id, _ = await login(client, OTHER)
+    other_email = await add_email(session_maker, other_id)
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id, "m2")
+    body = {"body": "Hi", "confirm": True}
+
+    assert (await client.post(f"/api/emails/{other_email}/send", headers=headers, json=body)).status_code == 404
+    provider.fail = True
+    assert (await client.post(f"/api/emails/{email_id}/send", headers=headers, json=body)).status_code == 502
+    assert (await client.post(f"/api/emails/{uuid4()}/send", json=body)).status_code == 401
+
+
+async def test_gmail_provider_sends_message_in_thread(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"id": "msg-1"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gmail_provider,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+
+    assert await GmailProvider("token").send_message("boss@example.com", "Re: Report", "Done", "t1") == "msg-1"
+    [request] = requests
+    assert request.method == "POST" and request.url.path.endswith("/messages/send")
+    payload = json.loads(request.content)
+    assert payload["threadId"] == "t1"
+    message = message_from_bytes(base64.urlsafe_b64decode(payload["raw"]))
+    assert (message["To"], message["Subject"]) == ("boss@example.com", "Re: Report")

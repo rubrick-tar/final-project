@@ -9,6 +9,8 @@ export interface Email {
   has_attachments: boolean
   is_read: boolean
   summary: string | null
+  category: string | null
+  priority: 'High' | 'Medium' | 'Low' | null
 }
 
 export interface EmailPage {
@@ -23,3 +25,5 @@ export interface EmailFilters {
   unreadOnly: boolean
   attachmentsOnly: boolean
 }
+
+export type ReplyStyle = 'formal' | 'neutral' | 'friendly'
