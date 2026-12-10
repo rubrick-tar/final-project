@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Mail, Pencil, Plus, Trash2 } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
+import { dayOf, formatDay, isOverdue } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
@@ -36,19 +37,6 @@ const visible = computed(() =>
 
 function inColumn(status: TaskStatus) {
   return visible.value.filter((task) => task.status === status)
-}
-
-function dayOf(task: Task) {
-  return task.due_date ? task.due_date.slice(0, 10) : ''
-}
-
-function isOverdue(task: Task) {
-  const day = dayOf(task)
-  return task.status !== 'done' && day !== '' && day < new Date().toLocaleDateString('en-CA')
-}
-
-function formatDay(day: string) {
-  return new Date(`${day}T00:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function openForm(task?: Task) {
