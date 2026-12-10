@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import auth_rate_limiter
 from app.database.session import get_db
 from app.schemas.auth import LoginRequest, RefreshRequest, RegisterRequest, TokenPair, UserRead
 from app.services.auth import (
@@ -14,7 +15,7 @@ from app.services.auth import (
     rotate_refresh_token,
 )
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(auth_rate_limiter)])
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
