@@ -29,13 +29,6 @@ const toolLabels: Record<string, string> = {
   update_task: 'Updated a task',
 }
 
-function pretty(json: string) {
-  try {
-    return JSON.stringify(JSON.parse(json), null, 2)
-  } catch {
-    return json
-  }
-}
 
 function approvalTitle(approval: Approval) {
   if (approval.tool_name === 'save_email_draft') return 'Save this reply as a Gmail draft?'
@@ -140,19 +133,11 @@ onMounted(() => store.loadConversations())
           <p v-else-if="item.kind === 'assistant'" class="w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-paper px-4 py-2 text-sm text-ink [overflow-wrap:anywhere]">
             {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" aria-label="Thinking" />
           </p>
-          <details v-else class="max-w-[85%] rounded-2xl bg-paper-3 px-4 py-2 text-sm text-ink-2">
-            <summary class="flex cursor-pointer items-center gap-2">
-              <Wrench class="size-4 shrink-0" aria-hidden="true" />
-              {{ toolLabels[item.name] ?? item.name }}
-              <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" aria-label="Running" />
-            </summary>
-            <p class="mt-2 text-xs font-semibold text-muted">Arguments</p>
-            <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{{ pretty(item.args) }}</pre>
-            <template v-if="item.result !== null">
-              <p class="mt-2 text-xs font-semibold text-muted">Result</p>
-              <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{{ pretty(item.result) }}</pre>
-            </template>
-          </details>
+          <p v-else class="flex w-fit max-w-[85%] items-center gap-2 rounded-2xl bg-paper-3 px-4 py-2 text-sm text-ink-2">
+            <Wrench class="size-4 shrink-0" aria-hidden="true" />
+            {{ toolLabels[item.name] ?? item.name }}
+            <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" aria-label="Running" />
+          </p>
         </template>
         </template>
         <p v-if="store.sending && store.items[store.items.length - 1]?.kind !== 'assistant'" class="flex items-center gap-2 text-sm text-muted">
