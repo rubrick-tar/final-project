@@ -53,3 +53,10 @@ class AgentMessageRead(BaseModel):
     tool_name: str | None
     tool_call_id: str | None
     created_at: datetime
+
+
+class AgentStats(BaseModel):
+    runs: int
+    errors: int
+    error_rate: float
+    avg_duration_ms: int | None
