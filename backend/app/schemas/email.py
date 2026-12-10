@@ -38,3 +38,7 @@ class ClassificationRead(BaseModel):
     category: str
     priority: str
     is_manual: bool
+
+
+class SummaryRead(BaseModel):
+    summary: str

@@ -9,8 +9,9 @@ from app.database.session import get_db
 from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMNotConfiguredError, LLMProvider, LLMRateLimitError, LLMUnavailableError
 from app.models import ConnectedAccount, Email, EmailCategory, User
-from app.schemas.email import ClassificationRead, EmailPage, EmailRead, SyncResult
+from app.schemas.email import ClassificationRead, EmailPage, EmailRead, SummaryRead, SyncResult
 from app.services import email_classification
+from app.services.email_summary import summarize_email
 from app.services.email_classification import Classification
 from app.services import gmail as gmail_service
 from app.services.email_sync import sync_emails
@@ -130,3 +131,17 @@ async def update_classification(
 ):
     email = await get_owned_email(db, email_id, current_user)
     return await email_classification.set_manual_classification(db, email, body)
+
+
+@router.post("/{email_id}/summary", response_model=SummaryRead)
+async def summarize(
+    email_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    llm: LLMProvider = Depends(get_llm_provider),
+):
+    email = await get_owned_email(db, email_id, current_user)
+    try:
+        return SummaryRead(summary=await summarize_email(db, email, llm))
+    except LLMError as error:
+        raise llm_http_error(error) from error

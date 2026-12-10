@@ -46,7 +46,7 @@ def parse_classification(text: str) -> Classification:
         raise LLMError("LLM returned an invalid classification") from error
 
 
-def _email_text(email: Email) -> str:
+def email_text(email: Email) -> str:
     snippet = (email.snippet or "")[:MAX_SNIPPET_CHARS]
     return f"From: {email.sender}\nSubject: {email.subject}\n\n{snippet}"
 
@@ -75,7 +75,7 @@ async def classify_email(db: AsyncSession, email: Email, llm: LLMProvider) -> Em
         return existing
     messages = [
         ChatMessage("system", load_prompt("email_classification", categories=", ".join(CATEGORIES))),
-        ChatMessage("user", wrap_untrusted_email(_email_text(email))),
+        ChatMessage("user", wrap_untrusted_email(email_text(email))),
     ]
     value = parse_classification(await llm.complete(messages))
     return await _save(db, email, value, is_manual=False)
