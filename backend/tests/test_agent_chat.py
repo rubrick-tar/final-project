@@ -115,7 +115,8 @@ async def test_endless_tool_loop_is_stopped_by_step_limit(client, session_maker)
     finally:
         app.dependency_overrides.pop(agent_dependency, None)
 
-    assert response.status_code == 502
+    assert response.status_code == 422
+    assert "too many steps" in response.json()["detail"]
     assert len(calls) <= AGENT_LIMITS.request_limit
     async with session_maker() as db:
         assert (await db.execute(select(Conversation))).first() is None
