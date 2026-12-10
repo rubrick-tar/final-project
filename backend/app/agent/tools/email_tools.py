@@ -6,8 +6,9 @@ from sqlalchemy import or_, select
 
 from app.agent.deps import AgentDeps
 from app.agent.prompt_loader import wrap_untrusted_email
-from app.models import ActionApproval, Email
+from app.models import Email
 from app.services import email_reply, email_summary
+from app.services.approvals import request_approval
 from app.services.email_classification import email_text
 
 MAX_RESULTS = 20
@@ -109,18 +110,7 @@ async def save_email_draft(ctx: RunContext[AgentDeps], email_id: str, body: str)
     body = body.strip()
     if not body or len(body) > email_reply.MAX_REPLY_CHARS:
         return f"The reply must have 1 to {email_reply.MAX_REPLY_CHARS} characters."
-    approval = ActionApproval(
-        user_id=ctx.deps.user_id,
-        tool_name="save_email_draft",
-        arguments={"email_id": str(email.id), "body": body},
-    )
-    ctx.deps.db.add(approval)
-    await ctx.deps.db.flush()
-    return {
-        "status": "pending_approval",
-        "approval_id": str(approval.id),
-        "message": "The draft is waiting for the user's approval. It is not saved yet.",
-    }
+    return await request_approval(ctx.deps, "save_email_draft", {"email_id": str(email.id), "body": body})
 
 
 EMAIL_TOOLS = [search_emails, get_email_details, summarize_email, generate_reply, save_email_draft]

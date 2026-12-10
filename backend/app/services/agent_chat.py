@@ -56,9 +56,9 @@ async def chat(
     deps: AgentDeps,
     agent: Agent[AgentDeps, str],
     message: str,
-    conversation: Conversation | None,
-) -> tuple[Conversation, str]:
-    history = await load_history(deps.db, conversation) if conversation else []
+    conversation: Conversation,
+) -> str:
+    history = await load_history(deps.db, conversation)
     try:
         result = await agent.run(message, deps=deps, message_history=history)
     except AgentRunError as error:
@@ -66,10 +66,6 @@ async def chat(
     reply = result.output.strip()
     if not reply:
         raise LLMError("Agent returned an empty reply")
-    if conversation is None:
-        conversation = Conversation(user_id=deps.user_id, title=message[:TITLE_CHARS])
-        deps.db.add(conversation)
-        await deps.db.flush()
     deps.db.add_all(
         [
             AgentMessage(user_id=deps.user_id, conversation_id=conversation.id, role="user", content=message),
@@ -77,4 +73,11 @@ async def chat(
         ]
     )
     await deps.db.commit()
-    return conversation, reply
+    return reply
+
+
+async def start_conversation(db: AsyncSession, user_id: uuid.UUID, message: str) -> Conversation:
+    conversation = Conversation(user_id=user_id, title=message[:TITLE_CHARS])
+    db.add(conversation)
+    await db.flush()
+    return conversation

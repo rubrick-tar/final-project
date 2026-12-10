@@ -11,3 +11,4 @@ class AgentDeps:
     db: AsyncSession
     user_id: uuid.UUID
     llm: LLMProvider
+    conversation_id: uuid.UUID | None = None
