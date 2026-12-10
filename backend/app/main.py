@@ -1,12 +1,13 @@
 from fastapi import FastAPI
 
-from app.api.routes import auth, gmail, users
+from app.api.routes import auth, emails, gmail, users
 
 app = FastAPI(title="AI MailMate API")
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(gmail.router, prefix="/api")
+app.include_router(emails.router, prefix="/api")
 
 
 @app.get("/health")
