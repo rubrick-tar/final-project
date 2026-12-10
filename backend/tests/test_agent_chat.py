@@ -121,6 +121,24 @@ async def test_endless_tool_loop_is_stopped_by_step_limit(client, session_maker)
         assert (await db.execute(select(Conversation))).first() is None
 
 
+async def test_delete_conversation_removes_it_with_messages(client, session_maker, script):
+    _, headers = await login(client)
+    _, other_headers = await login(client, OTHER)
+    conversation_id = (await chat(client, headers)).json()["conversation_id"]
+
+    foreign = await client.delete(f"/api/agent/conversations/{conversation_id}", headers=other_headers)
+    assert foreign.status_code == 404
+
+    response = await client.delete(f"/api/agent/conversations/{conversation_id}", headers=headers)
+    assert response.status_code == 204
+    assert (await client.get("/api/agent/conversations", headers=headers)).json() == []
+    async with session_maker() as db:
+        assert (await db.execute(select(AgentMessage))).first() is None
+
+    again = await client.delete(f"/api/agent/conversations/{conversation_id}", headers=headers)
+    assert again.status_code == 404
+
+
 async def test_chat_requires_auth(client):
     response = await client.post("/api/agent/chat", json={"message": "Hi"})
     assert response.status_code == 401
