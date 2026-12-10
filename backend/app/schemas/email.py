@@ -1,7 +1,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from app.services.email_reply import MAX_REPLY_CHARS, ReplyStyle
 
 
 class EmailRead(BaseModel):
@@ -38,3 +42,23 @@ class ClassificationRead(BaseModel):
     category: str
     priority: str
     is_manual: bool
+
+
+class SummaryRead(BaseModel):
+    summary: str
+
+
+class ReplyRequest(BaseModel):
+    style: ReplyStyle = "neutral"
+
+
+class ReplyRead(BaseModel):
+    reply: str
+
+
+class DraftRequest(BaseModel):
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REPLY_CHARS)]
+
+
+class DraftRead(BaseModel):
+    draft_id: str

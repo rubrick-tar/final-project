@@ -19,7 +19,7 @@ SCOPES = [
     "openid",
     "email",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.compose",
 ]
 STATE_TYPE = "gmail_oauth_state"
 REFRESH_MARGIN = timedelta(seconds=60)

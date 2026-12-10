@@ -1,4 +1,6 @@
+import base64
 from datetime import datetime, timezone
+from email.message import EmailMessage
 
 import httpx
 
@@ -16,15 +18,18 @@ class GmailProvider:
     def __init__(self, access_token: str):
         self._headers = {"Authorization": f"Bearer {access_token}"}
 
-    async def _get(self, path: str, params: dict[str, str | int]) -> dict:
+    async def _request(self, method: str, path: str, **kwargs) -> dict:
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-                response = await client.get(f"{API_URL}{path}", params=params, headers=self._headers)
+                response = await client.request(method, f"{API_URL}{path}", headers=self._headers, **kwargs)
         except httpx.HTTPError as error:
             raise MailProviderError("Gmail API is unreachable") from error
         if response.status_code != 200:
             raise MailProviderError(f"Gmail API returned {response.status_code}")
         return response.json()
+
+    async def _get(self, path: str, params: dict[str, str | int]) -> dict:
+        return await self._request("GET", path, params=params)
 
     async def list_message_ids(self, limit: int, page_token: str | None = None) -> tuple[list[str], str | None]:
         params: dict[str, str | int] = {"maxResults": limit}
@@ -47,3 +52,18 @@ class GmailProvider:
             has_attachments=any(part.get("filename") for part in payload.get("parts", [])),
             is_read="UNREAD" not in data.get("labelIds", []),
         )
+
+    async def create_draft(self, to: str, subject: str, body: str, thread_id: str | None) -> str:
+        message = EmailMessage()
+        message["To"] = _single_line(to)
+        message["Subject"] = _single_line(subject)
+        message.set_content(body)
+        draft: dict = {"raw": base64.urlsafe_b64encode(message.as_bytes()).decode()}
+        if thread_id:
+            draft["threadId"] = thread_id
+        data = await self._request("POST", "/drafts", json={"message": draft})
+        return data["id"]
+
+
+def _single_line(value: str) -> str:
+    return " ".join(value.split())
