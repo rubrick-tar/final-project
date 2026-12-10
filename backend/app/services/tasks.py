@@ -60,11 +60,14 @@ async def _ensure_own_email(db: AsyncSession, user_id: uuid.UUID, email_id: uuid
         raise SourceEmailNotFoundError
 
 
-async def create_task(db: AsyncSession, user_id: uuid.UUID, data: TaskCreate) -> Task:
+async def create_task(db: AsyncSession, user_id: uuid.UUID, data: TaskCreate, commit: bool = True) -> Task:
     if data.source_email_id is not None:
         await _ensure_own_email(db, user_id, data.source_email_id)
     task = Task(user_id=user_id, **data.model_dump())
     db.add(task)
+    if not commit:
+        await db.flush()
+        return task
     await db.commit()
     await db.refresh(task)
     return task

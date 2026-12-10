@@ -24,7 +24,7 @@ async def test_create_task_from_own_email(client, session_maker, script):
 
     task = await run(
         client, headers, script, "create_task",
-        title=" Send report ", priority="high", due_date="2030-01-15", source_email_id=str(email_id),
+        tasks=[{"title": " Send report ", "priority": "high", "due_date": "2030-01-15", "source_email_id": str(email_id)}],
     )
     assert task["title"] == "Send report" and task["priority"] == "high" and task["status"] == "todo"
     assert task["due_date"].startswith("2030-01-15T00:00:00")
@@ -38,8 +38,9 @@ async def test_create_task_rejects_other_users_email_and_bad_title(client, sessi
     foreign = await add_email(session_maker, other_id)
     _, headers = await login(client)
 
-    assert await run(client, headers, script, "create_task", title="X", source_email_id=str(foreign)) == "Email not found."
-    assert (await run(client, headers, script, "create_task", title="   ")).startswith("Invalid task")
+    assert await run(client, headers, script, "create_task", tasks=[{"title": "X", "source_email_id": str(foreign)}]) == "Email not found."
+    assert (await run(client, headers, script, "create_task", tasks=[{"title": "   "}])).startswith("Invalid task")
+    assert (await run(client, headers, script, "create_task", tasks=[])).startswith("Give from 1")
     async with session_maker() as db:
         assert (await db.execute(select(Task))).first() is None
 
