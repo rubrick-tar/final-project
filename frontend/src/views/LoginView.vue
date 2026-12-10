@@ -19,7 +19,7 @@ function redirectTarget() {
   const target = route.query.redirect
   return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//')
     ? target
-    : '/'
+    : '/dashboard'
 }
 
 async function submit() {

@@ -16,7 +16,7 @@ import {
 import { useAuthStore } from '../stores/auth'
 
 const navItems = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/assistant', label: 'Assistant', icon: Sparkles },
   { to: '/tasks', label: 'Tasks', icon: ListChecks },
@@ -47,7 +47,7 @@ function signOut() {
         <X v-if="menuOpen" class="size-5" />
         <Menu v-else class="size-5" />
       </button>
-      <RouterLink to="/" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
+      <RouterLink to="/dashboard" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
       <button
         type="button"
         class="ml-auto inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-muted hover:bg-paper-3 hover:text-ink"
