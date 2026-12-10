@@ -18,3 +18,7 @@ async def generate_reply(email: Email, style: ReplyStyle, llm: LLMProvider) -> s
     if not reply:
         raise LLMError("LLM returned an empty reply")
     return reply
+
+
+def reply_subject(subject: str) -> str:
+    return subject if subject.lower().startswith("re:") else f"Re: {subject}".strip()
