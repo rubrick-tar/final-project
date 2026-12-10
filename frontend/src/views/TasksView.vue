@@ -115,7 +115,7 @@ async function openEmail(emailId: string) {
 }
 
 const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3'
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3'
 const field = 'w-full rounded-2xl bg-paper px-4 py-2 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2'
 
 onMounted(() => store.load())

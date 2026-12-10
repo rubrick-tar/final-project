@@ -15,7 +15,7 @@ const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
 const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')

@@ -16,7 +16,7 @@ const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteTarget = ref<Conversation | null>(null)
 
 const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
 
 const toolLabels: Record<string, string> = {
   search_emails: 'Searched emails',

@@ -72,18 +72,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
     </header>
 
     <div class="flex">
-      <div
-        v-if="menuOpen"
-        class="fixed inset-0 top-14 z-10 bg-ink/20 min-[60rem]:hidden"
-        aria-hidden="true"
-        @click="menuOpen = false"
-      />
+      <Transition
+        enter-active-class="transition-opacity duration-200 ease-out"
+        enter-from-class="opacity-0"
+        leave-active-class="transition-opacity duration-150 ease-out"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="menuOpen"
+          class="fixed inset-0 top-14 z-10 bg-ink/20 min-[60rem]:hidden"
+          aria-hidden="true"
+          @click="menuOpen = false"
+        />
+      </Transition>
       <aside
         id="app-sidebar"
         :class="[
           'w-60 shrink-0 border-r border-rule bg-paper p-4',
           'max-[60rem]:fixed max-[60rem]:inset-y-14 max-[60rem]:left-0 max-[60rem]:z-20 max-[60rem]:h-[calc(100vh-3.5rem)] max-[60rem]:overflow-y-auto',
-          menuOpen ? '' : 'max-[60rem]:hidden',
+          'max-[60rem]:transition-[transform,visibility] max-[60rem]:duration-250 max-[60rem]:ease-(--ease-drawer)',
+          menuOpen ? '' : 'max-[60rem]:invisible max-[60rem]:-translate-x-full',
         ]"
       >
         <nav aria-label="Main" class="flex flex-col gap-1">

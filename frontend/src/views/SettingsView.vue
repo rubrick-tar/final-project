@@ -203,7 +203,7 @@ onMounted(() => {
           <button
             v-else
             type="button"
-            class="h-9 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3"
+            class="h-9 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3"
             @click="confirmingId = account.id"
           >
             Disconnect
