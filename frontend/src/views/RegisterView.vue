@@ -6,9 +6,11 @@ import TextField from '../components/TextField.vue'
 import { getErrorMessage } from '../services/errors'
 import { validatePassword } from '../services/validation'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 
 const auth = useAuthStore()
 const router = useRouter()
+const toast = useToastStore()
 
 const fullName = ref('')
 const email = ref('')
@@ -26,6 +28,7 @@ async function submit() {
       password: password.value,
       full_name: fullName.value.trim() || null,
     })
+    toast.push('Account created. Welcome to AI MailMate.')
     await router.replace('/')
   } catch (e) {
     error.value = getErrorMessage(e)

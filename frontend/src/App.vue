@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppLayout from './layouts/AppLayout.vue'
 import AuthLayout from './layouts/AuthLayout.vue'
+import ToastContainer from './components/ToastContainer.vue'
 import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
@@ -22,4 +23,5 @@ watch(
     <RouterView />
   </AuthLayout>
   <AppLayout v-else />
+  <ToastContainer />
 </template>

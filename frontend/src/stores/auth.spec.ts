@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { api, setAuthFailureHandler } from '../services/api'
 import { tokenStorage } from '../services/tokenStorage'
 import { useAuthStore } from './auth'
+import { useToastStore } from './toast'
 
 vi.mock('../services/api', () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -161,5 +162,6 @@ describe('auth store', () => {
 
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.user).toBeNull()
+    expect(useToastStore().toasts[0]).toMatchObject({ kind: 'error' })
   })
 })

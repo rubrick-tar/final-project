@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { api, setAuthFailureHandler } from '../services/api'
 import { tokenStorage } from '../services/tokenStorage'
 import type { TokenPair, User } from '../types/auth'
+import { useToastStore } from './toast'
 
 export interface RegisterPayload {
   email: string
@@ -11,6 +12,7 @@ export interface RegisterPayload {
 }
 
 export const useAuthStore = defineStore('auth', () => {
+  const toast = useToastStore()
   const user = ref<User | null>(null)
   const hasSession = ref(tokenStorage.getRefresh() !== null)
   const isAuthenticated = computed(() => hasSession.value)
@@ -21,7 +23,10 @@ export const useAuthStore = defineStore('auth', () => {
     hasSession.value = false
   }
 
-  setAuthFailureHandler(resetSession)
+  setAuthFailureHandler(() => {
+    resetSession()
+    toast.push('Your session has expired. Sign in again.', 'error')
+  })
 
   async function fetchUser() {
     const { data } = await api.get<User>('/users/me')
