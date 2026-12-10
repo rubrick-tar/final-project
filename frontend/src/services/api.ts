@@ -7,6 +7,11 @@ export const api = axios.create({
 })
 
 let onAuthFailure: () => void = () => {}
+
+export function handleAuthFailure() {
+  tokenStorage.clear()
+  onAuthFailure()
+}
 let refreshing: Promise<string> | null = null
 
 export function setAuthFailureHandler(handler: () => void) {
@@ -22,6 +27,13 @@ async function refreshAccessToken(): Promise<string> {
   )
   tokenStorage.set(data)
   return data.access_token
+}
+
+export function refreshSession(): Promise<string> {
+  refreshing ??= refreshAccessToken().finally(() => {
+    refreshing = null
+  })
+  return refreshing
 }
 
 api.interceptors.request.use((config) => {
@@ -43,10 +55,7 @@ api.interceptors.response.use(
     config._retried = true
     let token: string
     try {
-      refreshing ??= refreshAccessToken().finally(() => {
-        refreshing = null
-      })
-      token = await refreshing
+      token = await refreshSession()
     } catch {
       tokenStorage.clear()
       onAuthFailure()
