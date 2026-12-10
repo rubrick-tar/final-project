@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
 import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
+import type { TaskSuggestion } from '../types/task'
 
 export const PAGE_SIZE = 25
 
@@ -82,6 +83,11 @@ export const useEmailsStore = defineStore('emails', () => {
     return data.reply
   }
 
+  async function extractTasks(id: string) {
+    const { data } = await api.post<{ suggestions: TaskSuggestion[] }>(`/emails/${id}/extract-tasks`)
+    return data.suggestions
+  }
+
   async function saveDraft(id: string, body: string) {
     await api.post(`/emails/${id}/draft`, { body })
   }
@@ -106,6 +112,7 @@ export const useEmailsStore = defineStore('emails', () => {
     summarize,
     classify,
     generateReply,
+    extractTasks,
     saveDraft,
     sendReply,
   }
