@@ -90,3 +90,29 @@ async def test_find_tasks_in_emails_and_add_them_after_approval(client, session_
     assert all(task.user_id == user_id and task.source_email_id == email_id for task in tasks.values())
     assert tasks["Send quarterly report"].priority == "high"
     assert tasks["Send quarterly report"].due_date.date().isoformat() == "2030-01-15"
+
+
+async def test_parallel_tool_calls_update_every_task(client, session_maker):
+    user_id, headers = await login(client)
+    async with session_maker() as db:
+        tasks = [Task(user_id=user_id, title=f"Task {i}") for i in range(3)]
+        db.add_all(tasks)
+        await db.commit()
+        ids = [str(task.id) for task in tasks]
+
+    async def mark_all_done(messages, info):
+        if last_result(messages):
+            return ModelResponse(parts=[TextPart(content="All done.")])
+        return ModelResponse(
+            parts=[ToolCallPart("update_task", {"task_id": task_id, "status": "done"}) for task_id in ids]
+        )
+
+    app.dependency_overrides[agent_dependency] = lambda: build_agent(FunctionModel(mark_all_done))
+    try:
+        response = await client.post("/api/agent/chat", headers=headers, json={"message": "Mark all tasks done"})
+    finally:
+        app.dependency_overrides.pop(agent_dependency, None)
+
+    assert response.status_code == 200, response.text
+    async with session_maker() as db:
+        assert {task.status for task in (await db.execute(select(Task))).scalars()} == {"done"}

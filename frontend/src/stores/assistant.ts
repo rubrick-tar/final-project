@@ -109,7 +109,12 @@ export const useAssistantStore = defineStore('assistant', () => {
     const before = items.value.length
     items.value.push({ kind: 'user', text: message })
     try {
-      await streamChat({ message, ...(activeId.value ? { conversation_id: activeId.value } : {}) }, handle)
+      let finished = false
+      await streamChat({ message, ...(activeId.value ? { conversation_id: activeId.value } : {}) }, (event, data) => {
+        handle(event, data)
+        if (event === 'done') finished = true
+      })
+      if (!finished) throw new StreamError('The assistant stopped unexpectedly. Try again.', 0)
       await loadConversations()
       return true
     } catch (e) {

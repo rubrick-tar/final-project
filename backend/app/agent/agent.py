@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, FunctionToolset
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -13,7 +13,12 @@ from app.llm.provider import LLMNotConfiguredError
 
 
 def build_agent(model: Model) -> Agent[AgentDeps, str]:
-    return Agent(model, deps_type=AgentDeps, instructions=load_prompt("main_agent"), tools=TOOLS)
+    return Agent(
+        model,
+        deps_type=AgentDeps,
+        instructions=load_prompt("main_agent"),
+        toolsets=[FunctionToolset(TOOLS, sequential=True)],
+    )
 
 
 @lru_cache
