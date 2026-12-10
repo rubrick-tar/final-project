@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.services.email_reply import ReplyStyle
+
 
 class EmailRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -42,3 +44,11 @@ class ClassificationRead(BaseModel):
 
 class SummaryRead(BaseModel):
     summary: str
+
+
+class ReplyRequest(BaseModel):
+    style: ReplyStyle = "neutral"
+
+
+class ReplyRead(BaseModel):
+    reply: str
