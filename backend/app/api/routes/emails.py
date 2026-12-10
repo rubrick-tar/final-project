@@ -1,0 +1,74 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user
+from app.database.session import get_db
+from app.models import ConnectedAccount, Email, User
+from app.schemas.email import EmailPage, EmailRead, SyncResult
+from app.services import gmail as gmail_service
+from app.services.email_sync import sync_emails
+from app.services.gmail_provider import GmailProvider
+from app.services.mail_provider import MailProvider, MailProviderError
+
+router = APIRouter(prefix="/emails", tags=["emails"])
+
+
+async def get_provider(db: AsyncSession, account: ConnectedAccount) -> MailProvider:
+    return GmailProvider(await gmail_service.get_valid_access_token(db, account))
+
+
+@router.post("/sync", response_model=SyncResult)
+async def sync(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    created = 0
+    try:
+        for account in await gmail_service.list_accounts(db, current_user.id):
+            created += await sync_emails(db, account, await get_provider(db, account))
+    except (gmail_service.GmailOAuthError, MailProviderError) as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Mail provider request failed") from error
+    return SyncResult(created=created)
+
+
+@router.get("", response_model=EmailPage)
+async def list_emails(
+    q: str | None = Query(None, max_length=200),
+    is_read: bool | None = None,
+    has_attachments: bool | None = None,
+    account_id: UUID | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = [Email.user_id == current_user.id]
+    if q:
+        conditions.append(
+            or_(
+                Email.subject.icontains(q, autoescape=True),
+                Email.sender.icontains(q, autoescape=True),
+                Email.snippet.icontains(q, autoescape=True),
+            )
+        )
+    if is_read is not None:
+        conditions.append(Email.is_read == is_read)
+    if has_attachments is not None:
+        conditions.append(Email.has_attachments == has_attachments)
+    if account_id is not None:
+        conditions.append(Email.connected_account_id == account_id)
+
+    total = await db.scalar(select(func.count()).select_from(Email).where(*conditions))
+    result = await db.execute(
+        select(Email).where(*conditions).order_by(Email.received_at.desc(), Email.id).limit(limit).offset(offset)
+    )
+    return EmailPage(items=list(result.scalars()), total=total, limit=limit, offset=offset)
+
+
+@router.get("/{email_id}", response_model=EmailRead)
+async def read_email(email_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Email).where(Email.id == email_id, Email.user_id == current_user.id))
+    email = result.scalar_one_or_none()
+    if email is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Email not found")
+    return email
