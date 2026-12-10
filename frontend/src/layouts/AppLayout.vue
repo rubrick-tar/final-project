@@ -7,11 +7,13 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   Menu,
   Settings,
   Sparkles,
   X,
 } from '@lucide/vue'
+import { useAuthStore } from '../stores/auth'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -24,6 +26,11 @@ const navItems = [
 ]
 
 const menuOpen = ref(false)
+const auth = useAuthStore()
+
+function signOut() {
+  auth.logout().catch(() => {})
+}
 </script>
 
 <template>
@@ -41,6 +48,14 @@ const menuOpen = ref(false)
         <Menu v-else class="size-5" />
       </button>
       <RouterLink to="/" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
+      <button
+        type="button"
+        class="ml-auto inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-muted hover:bg-paper-3 hover:text-ink"
+        @click="signOut"
+      >
+        <LogOut class="size-4" aria-hidden="true" />
+        Sign out
+      </button>
     </header>
 
     <div class="flex">

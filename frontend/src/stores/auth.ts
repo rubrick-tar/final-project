@@ -33,6 +33,11 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = data
   }
 
+  async function updateProfile(fullName: string | null) {
+    const { data } = await api.patch<User>('/users/me', { full_name: fullName })
+    user.value = data
+  }
+
   async function login(email: string, password: string) {
     const { data } = await api.post<TokenPair>('/auth/login', { email, password })
     tokenStorage.set(data)
@@ -63,5 +68,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, isAuthenticated, login, register, logout, fetchUser, init }
+  return { user, isAuthenticated, login, register, logout, fetchUser, updateProfile, init }
 })
