@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Text
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.agent import AgentDeps
+from app.agent.deps import AgentDeps
 from app.llm.provider import LLMError, LLMRateLimitError, LLMUnavailableError
 from app.models import AgentMessage, Conversation
 
