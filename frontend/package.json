@@ -12,10 +12,10 @@
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
     "@lucide/vue": "^1.88.0",
-    "@primeuix/themes": "^3.1.1",
+    "@primeuix/themes": "2.0.3",
     "axios": "^1.22.0",
     "pinia": "^4.1.0",
-    "primevue": "^5.0.6",
+    "primevue": "4.5.5",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1"
   },
