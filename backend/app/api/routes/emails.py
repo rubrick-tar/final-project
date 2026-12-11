@@ -19,7 +19,7 @@ from app.llm.provider import (
 )
 from app.models import ConnectedAccount, Email, EmailCategory, User
 from app.schemas.task import TaskSuggestions
-from app.schemas.email import ClassificationRead, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SummaryRead, SyncResult
+from app.schemas.email import ClassificationRead, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
 from app.services import email_classification
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
@@ -160,6 +160,20 @@ async def classify(
         return await email_classification.classify_email(db, email, llm)
     except LLMError as error:
         raise llm_http_error(error) from error
+
+
+@router.patch("/{email_id}/spam", response_model=EmailRead)
+async def update_spam(
+    email_id: UUID,
+    body: SpamUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    email = await get_owned_email(db, email_id, current_user)
+    email.is_spam = body.is_spam
+    await db.commit()
+    await db.refresh(email)
+    return to_read(email, await email_classification.get_classification(db, email))
 
 
 @router.put("/{email_id}/classification", response_model=ClassificationRead)

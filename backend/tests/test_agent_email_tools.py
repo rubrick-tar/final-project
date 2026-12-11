@@ -138,3 +138,16 @@ async def test_agent_does_not_see_spam(client, session_maker, script):
     for tool in ("get_email_details", "summarize_email", "generate_reply", "extract_tasks"):
         assert await run(client, headers, script, tool, email_id=str(junk)) == "Email not found."
     assert script.llm.calls == 0
+
+
+async def test_agent_sees_email_again_after_it_is_marked_not_spam(client, session_maker, script):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+    await mark_spam(session_maker, email_id)
+    assert await run(client, headers, script, "get_email_details", email_id=str(email_id)) == "Email not found."
+
+    response = await client.patch(f"/api/emails/{email_id}/spam", headers=headers, json={"is_spam": False})
+
+    assert response.status_code == 200
+    details = await run(client, headers, script, "get_email_details", email_id=str(email_id))
+    assert details["content"].startswith("<email>")

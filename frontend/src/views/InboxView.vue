@@ -24,7 +24,7 @@ function badDate(text: string) {
 
 const outlineButton =
   'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
-const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
+const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
@@ -51,6 +51,10 @@ async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<u
 
 function summarize(id: string) {
   run('summary', () => store.summarize(id))
+}
+
+function toggleSpam(id: string, isSpam: boolean) {
+  run('spam', () => store.setSpam(id, isSpam), isSpam ? 'Marked as spam.' : 'Moved out of spam.')
 }
 
 function classify(id: string) {
@@ -350,6 +354,10 @@ onBeforeUnmount(() => clearTimeout(timer))
             <LoaderCircle v-if="busy === 'classify'" class="size-4 animate-spin" aria-hidden="true" />
             {{ store.selected.category ? 'Reclassify' : 'Classify' }}
           </button>
+          <button type="button" :class="outlineButton" :disabled="!!busy" @click="toggleSpam(store.selected.id, !store.selected.is_spam)">
+            <LoaderCircle v-if="busy === 'spam'" class="size-4 animate-spin" aria-hidden="true" />
+            {{ store.selected.is_spam ? 'Not spam' : 'Mark as spam' }}
+          </button>
           <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
           <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
             <LoaderCircle v-if="busy === 'tasks'" class="size-4 animate-spin" aria-hidden="true" />
@@ -381,7 +389,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         </div>
 
         <p v-if="store.selected.is_spam" class="rounded-card bg-paper-2 p-4 text-sm text-ink-2">
-          Gmail marked this message as spam. Replying and creating tasks are turned off, and the assistant does not see it.
+          Gmail marked this message as spam. Replying and creating tasks are turned off, and the assistant does not see it. Use Not spam if it is a real message.
         </p>
 
         <form v-if="replyOpen && !store.selected.is_spam" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>

@@ -4,7 +4,7 @@ import { api } from '../services/api'
 import { useEmailsStore } from './emails'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
@@ -104,6 +104,19 @@ describe('emails store', () => {
     store.resetFilters()
     expect(store.hasFilters).toBe(false)
     expect(store.filters.category).toBe('')
+  })
+
+  it('removes an email from the list after its spam flag changes', async () => {
+    get.mockResolvedValue({ data: { items: [email('1'), email('2')], total: 2, limit: 25, offset: 0 } })
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    const store = useEmailsStore()
+    await store.load()
+    store.select('1')
+    await store.setSpam('1', false)
+    expect(api.patch).toHaveBeenCalledWith('/emails/1/spam', { is_spam: false })
+    expect(store.items.map((e) => e.id)).toEqual(['2'])
+    expect(store.total).toBe(1)
+    expect(store.selectedId).toBeNull()
   })
 
   it('replaces the list with the requested page', async () => {

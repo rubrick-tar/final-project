@@ -102,6 +102,14 @@ export const useEmailsStore = defineStore('emails', () => {
     update(id, data)
   }
 
+  async function setSpam(id: string, isSpam: boolean) {
+    await api.patch(`/emails/${id}/spam`, { is_spam: isSpam })
+    const before = items.value.length
+    items.value = items.value.filter((e) => e.id !== id)
+    total.value = Math.max(0, total.value - (before - items.value.length))
+    if (selectedId.value === id) selectedId.value = null
+  }
+
   async function classify(id: string) {
     const { data } = await api.post<Pick<Email, 'category' | 'priority'>>(`/emails/${id}/classify`)
     update(id, { category: data.category, priority: data.priority })
@@ -142,6 +150,7 @@ export const useEmailsStore = defineStore('emails', () => {
     sync,
     select,
     summarize,
+    setSpam,
     classify,
     generateReply,
     extractTasks,

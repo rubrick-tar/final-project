@@ -33,6 +33,10 @@ class EmailPage(BaseModel):
     offset: int
 
 
+class SpamUpdate(BaseModel):
+    is_spam: bool
+
+
 class SyncResult(BaseModel):
     created: int
 

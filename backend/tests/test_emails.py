@@ -449,3 +449,31 @@ async def test_gmail_provider_reads_spam_and_trash_labels(monkeypatch, labels, s
     meta = await GmailProvider("token").get_message_meta("m1")
 
     assert (meta.is_spam, meta.is_trash) == (spam, trash)
+
+
+async def test_user_can_toggle_spam_flag(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    email = await add_email(session_maker, account, "a", subject="junk", is_spam=True)
+
+    freed = await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False}, headers=headers)
+
+    assert freed.status_code == 200 and freed.json()["is_spam"] is False
+    assert await subjects(client, headers) == (["junk"], 1)
+    assert await subjects(client, headers, spam="only") == ([], 0)
+
+    marked = await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": True}, headers=headers)
+    assert marked.json()["is_spam"] is True
+    assert await subjects(client, headers) == ([], 0)
+
+
+async def test_spam_flag_rejects_invalid_body_and_other_users(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    other_id, other_headers = await register_and_login(client, OTHER)
+    email = await add_email(session_maker, await add_account(session_maker, user_id), "a", is_spam=True)
+
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={}, headers=headers)).status_code == 422
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False}, headers=other_headers)).status_code == 404
+    assert (await client.patch(f"/api/emails/{uuid4()}/spam", json={"is_spam": False}, headers=headers)).status_code == 404
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False})).status_code == 401
+    assert await subjects(client, headers, spam="only") == (["Subject"], 1)
