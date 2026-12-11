@@ -29,7 +29,7 @@ async function submit() {
       full_name: fullName.value.trim() || null,
     })
     toast.push('Account created. Welcome to AI MailMate.')
-    await router.replace('/')
+    await router.replace('/dashboard')
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {

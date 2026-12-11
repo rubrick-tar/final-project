@@ -6,7 +6,7 @@ const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
     { path: '/register', name: 'register', component: () => import('../views/RegisterView.vue'), meta: { public: true } },
-    { path: '/', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+    { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
     { path: '/inbox', name: 'inbox', component: () => import('../views/InboxView.vue') },
     { path: '/assistant', name: 'assistant', component: () => import('../views/AssistantView.vue') },
     { path: '/tasks', name: 'tasks', component: () => import('../views/TasksView.vue') },
