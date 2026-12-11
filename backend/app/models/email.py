@@ -27,5 +27,6 @@ class Email(Base):
     has_attachments: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     is_spam: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    body: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

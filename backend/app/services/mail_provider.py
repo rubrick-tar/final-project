@@ -19,6 +19,7 @@ class MessageMeta:
     is_read: bool
     is_spam: bool = False
     is_trash: bool = False
+    body: str | None = None
 
 
 class MailProvider(Protocol):
