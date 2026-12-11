@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from pydantic_ai import Agent
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.agent import get_agent
@@ -15,7 +16,7 @@ from app.api.routes.emails import get_owned_email, llm_http_error, reply_via_pro
 from app.database.session import get_db
 from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMProvider
-from app.models import ActionApproval, Conversation, User
+from app.models import ActionApproval, Conversation, RmaCase, User
 from app.schemas.agent import (
     AgentMessageRead,
     ApprovalRead,
@@ -26,6 +27,7 @@ from app.schemas.agent import (
 )
 from app.schemas.task import TaskCreate
 from app.services import agent_chat, approvals
+from app.services.cases import STATUSES
 from app.services import tasks as task_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -146,6 +148,14 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
     if approval.tool_name == "save_email_draft":
         email = await get_owned_email(db, UUID(arguments["email_id"]), user)
         return {"draft_id": await reply_via_provider(db, email, arguments["body"], send=False)}
+    if approval.tool_name == "update_case_status":
+        case = await db.scalar(
+            select(RmaCase).where(RmaCase.id == UUID(arguments["case_id"]), RmaCase.user_id == user.id)
+        )
+        if case is None or arguments.get("status") not in STATUSES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Approval has invalid arguments")
+        case.status = arguments["status"]
+        return {"case_id": str(case.id), "status": case.status}
     if approval.tool_name == "create_task":
         try:
             items = [TaskCreate.model_validate(item) for item in arguments["tasks"]]

@@ -8,6 +8,7 @@ from app.agent.deps import AgentDeps
 from app.agent.prompt_loader import wrap_untrusted_email
 from app.models import Email
 from app.services import email_reply, email_summary
+from app.services.cases import case_context
 from app.services.approvals import request_approval
 from app.services.email_classification import email_text
 
@@ -94,7 +95,7 @@ async def generate_reply(
     email = await owned_email(ctx, email_id)
     if email is None:
         return NOT_FOUND
-    return await email_reply.generate_reply(email, style, ctx.deps.llm)
+    return await email_reply.generate_reply(email, style, ctx.deps.llm, await case_context(ctx.deps.db, email))
 
 
 async def save_email_draft(ctx: RunContext[AgentDeps], email_id: str, body: str) -> dict | str:
