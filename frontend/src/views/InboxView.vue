@@ -2,17 +2,25 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, LoaderCircle, Paperclip, RefreshCw } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
+import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
 import { useToastStore } from '../stores/toast'
-import type { ReplyStyle } from '../types/email'
+import { CATEGORIES, PRIORITIES, type ReplyStyle } from '../types/email'
 import type { TaskSuggestion } from '../types/task'
 
 const store = useEmailsStore()
 const toast = useToastStore()
 const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
+
+const filterField =
+  'h-9 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted aria-[invalid=true]:outline-error'
+
+function badDate(text: string) {
+  return text.trim() !== '' && fromInputDay(text) === null
+}
 
 const outlineButton =
   'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
@@ -179,6 +187,40 @@ onBeforeUnmount(() => clearTimeout(timer))
         Attachments
       </label>
     </div>
+
+    <div class="mt-3 flex flex-wrap items-end gap-3">
+      <div>
+        <label for="filter-sender" class="block text-xs text-muted">Sender</label>
+        <input id="filter-sender" v-model="store.filters.sender" type="search" autocomplete="off" placeholder="Name or address" :class="filterField" class="w-48" />
+      </div>
+      <div>
+        <label for="filter-category" class="block text-xs text-muted">Category</label>
+        <select id="filter-category" v-model="store.filters.category" :class="filterField">
+          <option value="">Any</option>
+          <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
+          <option value="unclassified">Unclassified</option>
+        </select>
+      </div>
+      <div>
+        <label for="filter-priority" class="block text-xs text-muted">Priority</label>
+        <select id="filter-priority" v-model="store.filters.priority" :class="filterField">
+          <option value="">Any</option>
+          <option v-for="p in PRIORITIES" :key="p" :value="p">{{ p }}</option>
+        </select>
+      </div>
+      <div>
+        <label for="filter-from" class="block text-xs text-muted">From</label>
+        <input id="filter-from" v-model="store.filters.from" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :aria-invalid="badDate(store.filters.from)" :class="filterField" class="w-32" />
+      </div>
+      <div>
+        <label for="filter-to" class="block text-xs text-muted">To</label>
+        <input id="filter-to" v-model="store.filters.to" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :aria-invalid="badDate(store.filters.to)" :class="filterField" class="w-32" />
+      </div>
+      <button v-if="store.hasFilters" type="button" :class="outlineButton" @click="store.resetFilters()">Reset</button>
+    </div>
+    <p v-if="badDate(store.filters.from) || badDate(store.filters.to)" role="alert" class="mt-2 text-sm text-error">
+      Write dates as DD.MM.YYYY. An invalid date is ignored.
+    </p>
 
     <div class="mt-4 grid gap-6 min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div :class="{ 'max-[59.99rem]:hidden': store.selected }" class="min-w-0">

@@ -46,11 +46,54 @@ describe('emails store', () => {
   it('maps filters to query params', async () => {
     get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
     const store = useEmailsStore()
-    store.filters = { q: ' invoice ', unreadOnly: true, attachmentsOnly: true }
+    store.filters = { ...store.filters, q: ' invoice ', unreadOnly: true, attachmentsOnly: true }
     await store.load()
     expect(get).toHaveBeenCalledWith('/emails', {
       params: { limit: 25, offset: 0, q: 'invoice', is_read: false, has_attachments: true },
     })
+  })
+
+  it('maps sender, category, priority and dates to query params', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters = {
+      ...store.filters,
+      sender: ' olena ',
+      category: 'unclassified',
+      priority: 'High',
+      from: '05.03.2026',
+      to: '12/03/2026',
+    }
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', {
+      params: {
+        limit: 25,
+        offset: 0,
+        sender: 'olena',
+        category: 'unclassified',
+        priority: 'High',
+        received_from: '2026-03-05',
+        received_to: '2026-03-12',
+      },
+    })
+  })
+
+  it('ignores invalid dates', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters = { ...store.filters, from: '31.02.2026', to: 'tomorrow' }
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0 } })
+  })
+
+  it('reports active filters and resets them', () => {
+    const store = useEmailsStore()
+    expect(store.hasFilters).toBe(false)
+    store.filters.category = 'Work'
+    expect(store.hasFilters).toBe(true)
+    store.resetFilters()
+    expect(store.hasFilters).toBe(false)
+    expect(store.filters.category).toBe('')
   })
 
   it('replaces the list with the requested page', async () => {

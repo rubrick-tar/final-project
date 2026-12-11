@@ -24,6 +24,14 @@ export interface EmailFilters {
   q: string
   unreadOnly: boolean
   attachmentsOnly: boolean
+  sender: string
+  category: string
+  priority: string
+  from: string
+  to: string
 }
+
+export const CATEGORIES = ['Work', 'Personal', 'Finance', 'Newsletter', 'Promotion', 'Notification', 'Other']
+export const PRIORITIES = ['High', 'Medium', 'Low']
 
 export type ReplyStyle = 'formal' | 'neutral' | 'friendly'
