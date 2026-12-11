@@ -141,7 +141,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="max-w-2xl">
+  <section class="mx-auto max-w-2xl">
     <h1 class="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
 
     <div v-if="loading && !auth.user" class="mt-6 space-y-4 rounded-card bg-paper-2 p-6" aria-label="Loading profile">
@@ -175,7 +175,7 @@ onMounted(() => {
     <section class="mt-6 rounded-card bg-paper-2 p-6">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-ink">Gmail</h2>
-        <Button label="Connect Gmail" :loading="connecting" @click="connectGmail" />
+        <Button label="Connect Gmail" class="w-36" :loading="connecting" @click="connectGmail" />
       </div>
 
       <div v-if="gmailLoading && !gmail.accounts.length" class="mt-4 space-y-3" aria-label="Loading accounts">
@@ -199,18 +199,20 @@ onMounted(() => {
           <span v-if="confirmingId === account.id" class="flex items-center gap-2">
             <Button
               label="Confirm"
+              class="w-36"
               :loading="disconnectingId === account.id"
               @click="disconnectGmail(account.id)"
             />
             <Button
               label="Cancel"
+              class="w-36"
               severity="secondary"
-              variant="text"
+              variant="outlined"
               :disabled="disconnectingId === account.id"
               @click="confirmingId = null"
             />
           </span>
-          <Button v-else label="Disconnect" severity="secondary" variant="outlined" @click="confirmingId = account.id" />
+          <Button v-else label="Disconnect" class="w-36" severity="secondary" variant="outlined" @click="confirmingId = account.id" />
         </li>
       </ul>
     </section>
