@@ -2,8 +2,16 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Mail, Pencil, Plus, Trash2 } from '@lucide/vue'
-import PillButton from '../components/PillButton.vue'
-import { dayOf, formatDay, fromInputDay, isOverdue, isPastDay, toInputDay } from '../services/dates'
+import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Skeleton from 'primevue/skeleton'
+import Tag from 'primevue/tag'
+import Textarea from 'primevue/textarea'
+import { dayOf, formatDay, isOverdue, isPastDay, localDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
@@ -20,17 +28,28 @@ const columns: { status: TaskStatus; label: string }[] = [
   { status: 'in_progress', label: 'In progress' },
   { status: 'done', label: 'Done' },
 ]
-const priorities: TaskPriority[] = ['high', 'medium', 'low']
+const priorityOptions = [
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+]
+const priorityFilterOptions = [{ value: '', label: 'All priorities' }, ...priorityOptions]
 const priorityFilter = ref<TaskPriority | ''>('')
 const dragOver = ref<TaskStatus | null>(null)
 
-const form = reactive({ id: '', title: '', description: '', priority: 'medium' as TaskPriority, due: '' })
+const form = reactive({
+  id: '',
+  title: '',
+  description: '',
+  priority: 'medium' as TaskPriority,
+  due: null as Date | null,
+})
 const savedDue = ref('')
 const saving = ref(false)
 const formError = ref('')
-const editDialog = ref<HTMLDialogElement | null>(null)
+const editVisible = ref(false)
 const deleteTarget = ref<Task | null>(null)
-const deleteDialog = ref<HTMLDialogElement | null>(null)
+const deleteVisible = ref(false)
 
 const visible = computed(() =>
   store.items.filter((task) => !priorityFilter.value || task.priority === priorityFilter.value),
@@ -45,10 +64,11 @@ function openForm(task?: Task) {
   form.title = task?.title ?? ''
   form.description = task?.description ?? ''
   form.priority = task?.priority ?? 'medium'
-  form.due = task ? toInputDay(dayOf(task)) : ''
-  savedDue.value = form.due
+  const day = task ? dayOf(task) : ''
+  form.due = day ? new Date(`${day}T00:00:00`) : null
+  savedDue.value = day
   formError.value = ''
-  editDialog.value?.showModal()
+  editVisible.value = true
 }
 
 async function save() {
@@ -57,12 +77,8 @@ async function save() {
     formError.value = 'Title is required.'
     return
   }
-  const due = form.due.trim() ? fromInputDay(form.due) : null
-  if (form.due.trim() && !due) {
-    formError.value = 'Write the due date as DD.MM.YYYY.'
-    return
-  }
-  if (due && form.due.trim() !== savedDue.value && isPastDay(due)) {
+  const due = form.due ? localDay(form.due) : null
+  if (due && due !== savedDue.value && isPastDay(due)) {
     formError.value = "Due date can't be in the past."
     return
   }
@@ -77,7 +93,7 @@ async function save() {
   try {
     if (form.id) await store.update(form.id, input)
     else await store.create(input)
-    editDialog.value?.close()
+    editVisible.value = false
   } catch (e) {
     formError.value = getErrorMessage(e, 'Could not save the task.')
   } finally {
@@ -111,12 +127,12 @@ function onDrop(event: DragEvent, status: TaskStatus) {
 
 function askDelete(task: Task) {
   deleteTarget.value = task
-  deleteDialog.value?.showModal()
+  deleteVisible.value = true
 }
 
 async function confirmDelete() {
   const task = deleteTarget.value
-  deleteDialog.value?.close()
+  deleteVisible.value = false
   if (!task) return
   try {
     await store.remove(task.id)
@@ -130,10 +146,6 @@ async function openEmail(emailId: string) {
   await router.push('/inbox')
 }
 
-const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3'
-const field = 'w-full rounded-2xl bg-paper px-4 py-2 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2'
-
 onMounted(() => store.load())
 </script>
 
@@ -145,30 +157,31 @@ onMounted(() => store.load())
         <p class="mt-1 text-sm text-ink-2">Drag a task to another column to change its status.</p>
       </div>
       <div class="flex items-center gap-3">
-        <label class="sr-only" for="priority-filter">Priority</label>
-        <select id="priority-filter" v-model="priorityFilter" class="h-9 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2">
-          <option value="">All priorities</option>
-          <option v-for="p in priorities" :key="p" :value="p">{{ p[0].toUpperCase() + p.slice(1) }}</option>
-        </select>
-        <PillButton @click="openForm()">
-          <Plus class="size-4" aria-hidden="true" />
-          New task
-        </PillButton>
+        <Select
+          v-model="priorityFilter"
+          :options="priorityFilterOptions"
+          option-label="label"
+          option-value="value"
+          aria-label="Priority"
+        />
+        <Button label="New task" @click="openForm()">
+          <template #icon><Plus class="size-4" aria-hidden="true" /></template>
+        </Button>
       </div>
     </div>
 
-    <div v-if="store.loading && !store.items.length" class="mt-4 grid animate-pulse gap-4 min-[60rem]:grid-cols-3" aria-label="Loading tasks">
+    <div v-if="store.loading && !store.items.length" class="mt-4 grid gap-4 min-[60rem]:grid-cols-3" aria-label="Loading tasks">
       <div v-for="n in 3" :key="n" class="space-y-3 rounded-card bg-paper-2 p-4">
-        <div class="h-4 w-1/3 rounded-full bg-paper-3" />
-        <div class="h-16 rounded-2xl bg-paper-3" />
-        <div class="h-16 rounded-2xl bg-paper-3" />
+        <Skeleton width="33%" height="1rem" />
+        <Skeleton height="4rem" borderRadius="16px" />
+        <Skeleton height="4rem" borderRadius="16px" />
       </div>
     </div>
 
     <div v-else-if="store.error && !store.items.length" class="mt-4 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Could not load tasks</h2>
-      <p role="alert" class="mt-1 text-sm text-error">{{ store.error }}</p>
-      <PillButton class="mt-4" :loading="store.loading" @click="store.load()">Try again</PillButton>
+      <Message severity="error" size="small" variant="simple" class="mt-1">{{ store.error }}</Message>
+      <Button class="mt-4" label="Try again" :loading="store.loading" @click="store.load()" />
     </div>
 
     <div v-else-if="!store.items.length" class="py-12 text-center">
@@ -201,37 +214,39 @@ onMounted(() => store.load())
           >
             <div class="flex items-start justify-between gap-2">
               <p class="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{{ task.title }}</p>
-              <span class="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold capitalize text-accent-deep">{{ task.priority }}</span>
+              <Tag :value="task.priority[0].toUpperCase() + task.priority.slice(1)" rounded class="shrink-0" />
             </div>
             <p v-if="task.description" class="mt-1 line-clamp-6 whitespace-pre-line text-sm text-ink-2 [overflow-wrap:anywhere]">{{ task.description }}</p>
             <p v-if="dayOf(task)" class="mt-2 text-xs" :class="isOverdue(task) ? 'font-semibold text-error' : 'text-muted'">
               {{ isOverdue(task) ? 'Overdue · ' : 'Due ' }}{{ formatDay(dayOf(task)) }}
             </p>
             <div class="mt-3 flex items-center justify-between gap-2">
-              <select
-                :value="task.status"
+              <Select
+                :model-value="task.status"
+                :options="columns"
+                option-label="label"
+                option-value="status"
+                size="small"
                 :aria-label="`Status of ${task.title}`"
-                class="h-8 rounded-full bg-paper-2 px-3 text-xs text-ink"
-                @change="move(task.id, ($event.target as HTMLSelectElement).value as TaskStatus)"
-              >
-                <option v-for="c in columns" :key="c.status" :value="c.status">{{ c.label }}</option>
-              </select>
+                @update:model-value="move(task.id, $event)"
+              />
               <div class="flex items-center gap-1">
-                <button
+                <Button
                   v-if="task.source_email_id"
-                  type="button"
-                  class="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-paper-3"
+                  severity="secondary"
+                  variant="text"
+                  rounded
                   aria-label="Open source email"
                   @click="openEmail(task.source_email_id)"
                 >
-                  <Mail class="size-4" aria-hidden="true" />
-                </button>
-                <button type="button" class="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-paper-3" aria-label="Edit task" @click="openForm(task)">
-                  <Pencil class="size-4" aria-hidden="true" />
-                </button>
-                <button type="button" class="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-paper-3" aria-label="Delete task" @click="askDelete(task)">
-                  <Trash2 class="size-4" aria-hidden="true" />
-                </button>
+                  <template #icon><Mail class="size-4" aria-hidden="true" /></template>
+                </Button>
+                <Button severity="secondary" variant="text" rounded aria-label="Edit task" @click="openForm(task)">
+                  <template #icon><Pencil class="size-4" aria-hidden="true" /></template>
+                </Button>
+                <Button severity="secondary" variant="text" rounded aria-label="Delete task" @click="askDelete(task)">
+                  <template #icon><Trash2 class="size-4" aria-hidden="true" /></template>
+                </Button>
               </div>
             </div>
           </li>
@@ -240,48 +255,47 @@ onMounted(() => store.load())
       </div>
     </div>
 
-    <dialog ref="editDialog" aria-labelledby="task-form-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="editDialog?.close()">
-      <div class="p-6">
-        <form class="space-y-3" @submit.prevent="save">
-          <h2 id="task-form-title" class="text-lg font-semibold">{{ form.id ? 'Edit task' : 'New task' }}</h2>
-          <div>
-            <label for="task-title" class="text-sm text-ink-2">Title</label>
-            <input id="task-title" v-model="form.title" maxlength="255" autocomplete="off" :class="field" />
-          </div>
-          <div>
-            <label for="task-description" class="text-sm text-ink-2">Description</label>
-            <textarea id="task-description" v-model="form.description" rows="6" maxlength="5000" :class="field" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for="task-priority" class="text-sm text-ink-2">Priority</label>
-              <select id="task-priority" v-model="form.priority" :class="field">
-                <option v-for="p in priorities" :key="p" :value="p">{{ p[0].toUpperCase() + p.slice(1) }}</option>
-              </select>
-            </div>
-            <div>
-              <label for="task-due" class="text-sm text-ink-2">Due date</label>
-              <input id="task-due" v-model="form.due" type="text" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :class="field" />
-            </div>
-          </div>
-          <p v-if="formError" role="alert" class="text-sm text-error">{{ formError }}</p>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" :class="outlineButton" @click="editDialog?.close()">Cancel</button>
-            <PillButton type="submit" :loading="saving">Save</PillButton>
-          </div>
-        </form>
-      </div>
-    </dialog>
-
-    <dialog ref="deleteDialog" aria-labelledby="delete-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="deleteDialog?.close()">
-      <div class="p-6">
-        <h2 id="delete-title" class="text-lg font-semibold">Delete this task?</h2>
-        <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title }}</p>
-        <div class="mt-4 flex justify-end gap-2">
-          <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
-          <PillButton @click="confirmDelete">Delete</PillButton>
+    <Dialog v-model:visible="editVisible" modal :header="form.id ? 'Edit task' : 'New task'" :style="{ width: '28rem' }" dismissable-mask>
+      <form class="space-y-3" @submit.prevent="save">
+        <div class="flex flex-col gap-1">
+          <label for="task-title" class="text-sm text-ink-2">Title</label>
+          <InputText id="task-title" v-model="form.title" maxlength="255" autocomplete="off" fluid />
         </div>
+        <div class="flex flex-col gap-1">
+          <label for="task-description" class="text-sm text-ink-2">Description</label>
+          <Textarea id="task-description" v-model="form.description" rows="6" maxlength="5000" fluid />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="task-priority" class="text-sm text-ink-2">Priority</label>
+            <Select
+              v-model="form.priority"
+              input-id="task-priority"
+              :options="priorityOptions"
+              option-label="label"
+              option-value="value"
+              fluid
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="task-due" class="text-sm text-ink-2">Due date</label>
+            <DatePicker v-model="form.due" input-id="task-due" date-format="dd.mm.yy" placeholder="DD.MM.YYYY" show-button-bar fluid />
+          </div>
+        </div>
+        <Message v-if="formError" severity="error" size="small" variant="simple">{{ formError }}</Message>
+        <div class="flex justify-end gap-2 pt-2">
+          <Button label="Cancel" severity="secondary" variant="outlined" @click="editVisible = false" />
+          <Button type="submit" label="Save" :loading="saving" />
+        </div>
+      </form>
+    </Dialog>
+
+    <Dialog v-model:visible="deleteVisible" modal header="Delete this task?" :style="{ width: '28rem' }" dismissable-mask>
+      <p class="text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title }}</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <Button label="Cancel" severity="secondary" variant="outlined" @click="deleteVisible = false" />
+        <Button label="Delete" @click="confirmDelete" />
       </div>
-    </dialog>
+    </Dialog>
   </section>
 </template>
