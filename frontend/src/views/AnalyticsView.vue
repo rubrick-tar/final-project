@@ -6,10 +6,10 @@ import Message from 'primevue/message'
 import ProgressBar from 'primevue/progressbar'
 import Skeleton from 'primevue/skeleton'
 import { useAnalyticsStore } from '../stores/analytics'
+import { useCasesStore } from '../stores/cases'
 
 const store = useAnalyticsStore()
-
-const statusLabels: Record<string, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' }
+const cases = useCasesStore()
 
 function bars(values: Record<string, number> | undefined, labels: Record<string, string> = {}) {
   const items = Object.entries(values ?? {}).map(([key, value]) => ({
@@ -20,9 +20,9 @@ function bars(values: Record<string, number> | undefined, labels: Record<string,
   return items.map((item) => ({ ...item, percent: (item.value / max) * 100 }))
 }
 
-const taskCards = computed(() => [
-  { label: 'Tasks', value: store.tasks?.total ?? 0 },
-  { label: 'Overdue', value: store.tasks?.overdue ?? 0, alert: true },
+const caseCards = computed(() => [
+  { label: 'Cases', value: cases.stats?.total ?? 0 },
+  { label: 'Needs attention', value: cases.stats?.needs_attention ?? 0, alert: true },
 ])
 const emailCards = computed(() => [
   { label: 'In inbox', value: store.emails?.total ?? 0 },
@@ -41,7 +41,10 @@ const agentCards = computed(() => {
   ]
 })
 
-onMounted(store.load)
+onMounted(() => {
+  store.load()
+  cases.loadStats()
+})
 </script>
 
 <template>
@@ -50,32 +53,40 @@ onMounted(store.load)
 
     <div class="mt-6 grid gap-4 min-[60rem]:grid-cols-2">
       <Card>
-        <template #title>Tasks</template>
+        <template #title>Cases</template>
         <template #content>
-        <Skeleton v-if="store.loading && !store.tasks" height="8rem" borderRadius="16px" aria-label="Loading task statistics" />
-        <div v-else-if="store.errors.tasks && !store.tasks" class="text-sm">
-          <Message severity="error" size="small" variant="simple">{{ store.errors.tasks }}</Message>
-          <Button class="mt-2" label="Try again" severity="secondary" variant="text" @click="store.load" />
+        <Skeleton v-if="cases.statsLoading && !cases.stats" height="8rem" borderRadius="16px" aria-label="Loading case statistics" />
+        <div v-else-if="cases.statsError && !cases.stats" class="text-sm">
+          <Message severity="error" size="small" variant="simple">{{ cases.statsError }}</Message>
+          <Button class="mt-2" label="Try again" severity="secondary" variant="text" @click="cases.loadStats" />
         </div>
-        <p v-else-if="!store.tasks?.total" class="text-sm text-muted">No tasks yet.</p>
+        <p v-else-if="!cases.stats?.total" class="text-sm text-muted">No cases yet.</p>
         <template v-else>
           <dl class="grid grid-cols-2 gap-4">
-            <div v-for="card in taskCards" :key="card.label">
+            <div v-for="card in caseCards" :key="card.label">
               <dt class="text-sm text-ink-2">{{ card.label }}</dt>
-              <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums" :class="card.alert && card.value ? 'text-error' : 'text-ink'">{{ card.value }}</dd>
+              <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink">{{ card.value }}</dd>
             </div>
           </dl>
           <h3 class="mt-5 text-sm text-ink-2">By status</h3>
           <ul class="mt-2 space-y-2">
-            <li v-for="item in bars(store.tasks.by_status, statusLabels)" :key="item.label" class="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-3 text-sm">
+            <li v-for="item in bars(cases.stats.by_status)" :key="item.label" class="grid grid-cols-[10rem_1fr_2.5rem] items-center gap-3 text-sm">
               <span class="text-ink-2">{{ item.label }}</span>
               <ProgressBar :value="item.percent" :show-value="false" />
               <span class="text-right font-semibold tabular-nums text-ink">{{ item.value }}</span>
             </li>
           </ul>
-          <h3 class="mt-5 text-sm text-ink-2">By priority</h3>
+          <h3 class="mt-5 text-sm text-ink-2">By type</h3>
           <ul class="mt-2 space-y-2">
-            <li v-for="item in bars(store.tasks.by_priority)" :key="item.label" class="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-3 text-sm">
+            <li v-for="item in bars(cases.stats.by_type)" :key="item.label" class="grid grid-cols-[10rem_1fr_2.5rem] items-center gap-3 text-sm">
+              <span class="text-ink-2">{{ item.label }}</span>
+              <ProgressBar :value="item.percent" :show-value="false" />
+              <span class="text-right font-semibold tabular-nums text-ink">{{ item.value }}</span>
+            </li>
+          </ul>
+          <h3 class="mt-5 text-sm text-ink-2">By warranty check</h3>
+          <ul class="mt-2 space-y-2">
+            <li v-for="item in bars(cases.stats.by_warranty)" :key="item.label" class="grid grid-cols-[10rem_1fr_2.5rem] items-center gap-3 text-sm">
               <span class="text-ink-2">{{ item.label }}</span>
               <ProgressBar :value="item.percent" :show-value="false" />
               <span class="text-right font-semibold tabular-nums text-ink">{{ item.value }}</span>
