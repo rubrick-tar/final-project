@@ -21,6 +21,7 @@ from app.models import ConnectedAccount, Email, EmailCategory, User
 from app.schemas.task import TaskSuggestions
 from app.schemas.email import ClassificationRead, ClassifyBatchResult, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
 from app.services import email_classification
+from app.services.cases import case_context
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
 from app.services.task_extraction import extract_tasks
@@ -238,7 +239,7 @@ async def reply(
 ):
     email = await get_owned_email(db, email_id, current_user)
     try:
-        return ReplyRead(reply=await generate_reply(email, body.style, llm))
+        return ReplyRead(reply=await generate_reply(email, body.style, llm, await case_context(db, email)))
     except LLMError as error:
         raise llm_http_error(error) from error
 
