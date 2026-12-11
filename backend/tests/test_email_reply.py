@@ -72,3 +72,13 @@ async def test_cannot_reply_to_other_users_email(client, session_maker, llm):
 
 async def test_reply_requires_auth(client, llm):
     assert (await client.post(f"/api/emails/{uuid4()}/reply", json={})).status_code == 401
+
+
+async def test_reply_without_case_uses_plain_prompt(client, session_maker, llm):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    await client.post(f"/api/emails/{email_id}/reply", headers=headers, json={})
+
+    system, user = llm.messages
+    assert "warranty" not in system.content and "Case context" not in user.content

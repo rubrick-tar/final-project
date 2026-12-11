@@ -158,3 +158,55 @@ async def scan_emails(db: AsyncSession, user_id: uuid.UUID, llm: LLMProvider, li
         created += after - before
     remaining = await db.scalar(select(func.count()).select_from(_unchecked(user_id).subquery()))
     return {"scanned": scanned, "cases_created": created, "failed": failed, "remaining": remaining, "stopped_by_limit": stopped}
+
+
+MISSING_LABELS = {
+    "serial_number": "serial number",
+    "purchase_date": "purchase date",
+    "proof_of_purchase": "proof of purchase",
+    "product_model": "product model",
+    "issue_description": "description of the problem",
+}
+HISTORY_LIMIT = 5
+HISTORY_CHARS = 600
+
+
+async def case_context(db: AsyncSession, email: Email) -> str | None:
+    case = await db.scalar(
+        select(RmaCase)
+        .join(CaseEmail, CaseEmail.case_id == RmaCase.id)
+        .where(CaseEmail.email_id == email.id, RmaCase.user_id == email.user_id)
+    )
+    if case is None:
+        return None
+    fields = [
+        ("Case", f"#{case.number}"),
+        ("Type", case.case_type),
+        ("Case status", case.status),
+        ("Customer", case.customer_name),
+        ("Product", " ".join(part for part in (case.product_name, case.product_model) if part) or None),
+        ("Serial number", case.serial_number),
+        ("Purchase date", case.purchase_date.isoformat() if case.purchase_date else None),
+        ("Proof of purchase provided", "yes" if case.proof_of_purchase else "no"),
+        ("Problem", case.issue_description),
+        ("Customer wants", case.desired_resolution),
+        ("Preliminary warranty check", case.warranty_status),
+    ]
+    lines = [f"{name}: {value}" for name, value in fields if value]
+    lines += [f"Warranty note: {reason}" for reason in case.warranty_reasons or []]
+    missing = [MISSING_LABELS.get(key, key) for key in case.missing_info or []]
+    lines.append("Missing information: " + (", ".join(missing) if missing else "none"))
+    earlier = await db.execute(
+        select(Email)
+        .join(CaseEmail, CaseEmail.email_id == Email.id)
+        .where(CaseEmail.case_id == case.id, Email.id != email.id, Email.received_at < email.received_at)
+        .order_by(Email.received_at.desc())
+        .limit(HISTORY_LIMIT)
+    )
+    history = list(earlier.scalars())[::-1]
+    if history:
+        lines.append("Earlier correspondence:")
+        for item in history:
+            text = (item.body or item.snippet or "")[:HISTORY_CHARS]
+            lines.append(f"- {item.received_at:%Y-%m-%d} from {item.sender}: {text}")
+    return "\n".join(lines)
