@@ -10,6 +10,7 @@ export const PAGE_SIZE = 25
 export const useEmailsStore = defineStore('emails', () => {
   const items = ref<Email[]>([])
   const total = ref(0)
+  const page = ref(1)
   const loading = ref(false)
   const syncing = ref(false)
   const error = ref('')
@@ -18,7 +19,7 @@ export const useEmailsStore = defineStore('emails', () => {
   let requestId = 0
 
   const selected = computed(() => items.value.find((e) => e.id === selectedId.value) ?? null)
-  const hasMore = computed(() => items.value.length < total.value)
+  const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 
   function params(offset: number) {
     const f = filters.value
@@ -29,16 +30,17 @@ export const useEmailsStore = defineStore('emails', () => {
     return p
   }
 
-  async function load(append = false) {
+  async function load(target = 1) {
     const id = ++requestId
     loading.value = true
     error.value = ''
     try {
-      const offset = append ? items.value.length : 0
+      const offset = (target - 1) * PAGE_SIZE
       const { data } = await api.get<EmailPage>('/emails', { params: params(offset) })
       if (id !== requestId) return
-      items.value = append ? [...items.value, ...data.items] : data.items
+      items.value = data.items
       total.value = data.total
+      page.value = target
       if (!items.value.some((e) => e.id === selectedId.value)) selectedId.value = null
     } catch (e) {
       if (id !== requestId) return
@@ -99,13 +101,14 @@ export const useEmailsStore = defineStore('emails', () => {
   return {
     items,
     total,
+    page,
+    pages,
     loading,
     syncing,
     error,
     filters,
     selectedId,
     selected,
-    hasMore,
     load,
     sync,
     select,

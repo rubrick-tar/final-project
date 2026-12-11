@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Mail, Pencil, Plus, Trash2 } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
-import { dayOf, formatDay, isOverdue } from '../services/dates'
+import { dayOf, formatDay, fromInputDay, isOverdue, toInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
@@ -44,7 +44,7 @@ function openForm(task?: Task) {
   form.title = task?.title ?? ''
   form.description = task?.description ?? ''
   form.priority = task?.priority ?? 'medium'
-  form.due = task ? dayOf(task) : ''
+  form.due = task ? toInputDay(dayOf(task)) : ''
   formError.value = ''
   editDialog.value?.showModal()
 }
@@ -55,11 +55,16 @@ async function save() {
     formError.value = 'Title is required.'
     return
   }
+  const due = form.due.trim() ? fromInputDay(form.due) : null
+  if (form.due.trim() && !due) {
+    formError.value = 'Write the due date as DD.MM.YYYY.'
+    return
+  }
   const input = {
     title,
     description: form.description.trim() || null,
     priority: form.priority,
-    due_date: form.due ? `${form.due}T00:00:00Z` : null,
+    due_date: due ? `${due}T00:00:00Z` : null,
   }
   saving.value = true
   formError.value = ''
@@ -244,7 +249,7 @@ onMounted(() => store.load())
           </div>
           <div>
             <label for="task-due" class="text-sm text-ink-2">Due date</label>
-            <input id="task-due" v-model="form.due" type="date" :class="field" />
+            <input id="task-due" v-model="form.due" type="text" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :class="field" />
           </div>
         </div>
         <p v-if="formError" role="alert" class="text-sm text-error">{{ formError }}</p>

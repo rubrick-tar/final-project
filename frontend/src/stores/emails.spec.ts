@@ -39,7 +39,7 @@ describe('emails store', () => {
     const store = useEmailsStore()
     await store.load()
     expect(store.items).toHaveLength(2)
-    expect(store.hasMore).toBe(false)
+    expect(store.pages).toBe(1)
     expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0 } })
   })
 
@@ -53,15 +53,16 @@ describe('emails store', () => {
     })
   })
 
-  it('appends the next page using the current length as offset', async () => {
-    get.mockResolvedValueOnce({ data: { items: [email('1')], total: 2, limit: 25, offset: 0 } })
-    get.mockResolvedValueOnce({ data: { items: [email('2')], total: 2, limit: 25, offset: 1 } })
+  it('replaces the list with the requested page', async () => {
+    get.mockResolvedValueOnce({ data: { items: [email('1')], total: 30, limit: 25, offset: 0 } })
+    get.mockResolvedValueOnce({ data: { items: [email('2')], total: 30, limit: 25, offset: 25 } })
     const store = useEmailsStore()
     await store.load()
-    expect(store.hasMore).toBe(true)
-    await store.load(true)
-    expect(store.items.map((e) => e.id)).toEqual(['1', '2'])
-    expect(get).toHaveBeenLastCalledWith('/emails', { params: { limit: 25, offset: 1 } })
+    expect(store.pages).toBe(2)
+    await store.load(2)
+    expect(store.items.map((e) => e.id)).toEqual(['2'])
+    expect(store.page).toBe(2)
+    expect(get).toHaveBeenLastCalledWith('/emails', { params: { limit: 25, offset: 25 } })
   })
 
   it('stores an error message when loading fails', async () => {

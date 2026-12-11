@@ -19,7 +19,7 @@ function senderName(sender: string) {
 }
 
 function shortDate(iso: string) {
-  return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' })
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 async function open(emailId: string) {
