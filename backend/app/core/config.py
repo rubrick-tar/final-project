@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     llm_max_concurrency: int = Field(default=2, ge=1, le=20)
     llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
 
+    @field_validator("jwt_secret")
+    @classmethod
+    def secret_must_be_long_enough(cls, value: str) -> str:
+        if len(value) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters")
+        return value
+
     @field_validator("token_encryption_key")
     @classmethod
     def key_must_be_valid_fernet_key(cls, value: str) -> str:

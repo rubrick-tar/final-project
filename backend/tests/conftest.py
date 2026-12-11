@@ -11,7 +11,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.rate_limit import auth_rate_limiter
+from app.core.rate_limit import auth_rate_limiter, expensive_rate_limiter
 from app.database.session import get_db
 from app.main import app
 from app.models import Base
@@ -50,3 +50,4 @@ async def client(session_maker):
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
     auth_rate_limiter.reset()
+    expensive_rate_limiter.reset()

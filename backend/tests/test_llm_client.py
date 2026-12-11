@@ -173,7 +173,7 @@ def test_build_provider_uses_settings():
     settings = Settings(
         _env_file=None,
         database_url="postgresql+asyncpg://u:p@h/db",
-        jwt_secret="s",
+        jwt_secret="s-secret-with-at-least-32-characters!",
         token_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         llm_base_url="https://llm.test/v1",
         llm_api_key="k",

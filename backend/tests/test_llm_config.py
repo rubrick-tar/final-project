@@ -6,7 +6,7 @@ from app.core.config import Settings
 BASE = {
     "_env_file": None,
     "database_url": "postgresql+asyncpg://u:p@h/db",
-    "jwt_secret": "s",
+    "jwt_secret": "s-secret-with-at-least-32-characters!",
     "token_encryption_key": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 }
 
