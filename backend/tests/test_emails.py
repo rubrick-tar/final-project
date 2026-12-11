@@ -477,3 +477,67 @@ async def test_spam_flag_rejects_invalid_body_and_other_users(client, session_ma
     assert (await client.patch(f"/api/emails/{uuid4()}/spam", json={"is_spam": False}, headers=headers)).status_code == 404
     assert (await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False})).status_code == 401
     assert await subjects(client, headers, spam="only") == (["Subject"], 1)
+
+
+def _b64(text):
+    import base64
+
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def test_extract_body_prefers_plain_text_in_nested_parts():
+    from app.services.gmail_provider import extract_body
+
+    payload = {
+        "mimeType": "multipart/mixed",
+        "parts": [
+            {
+                "mimeType": "multipart/alternative",
+                "parts": [
+                    {"mimeType": "text/plain", "body": {"data": _b64("Добрий день\n\nСерійний номер: SN-1")}},
+                    {"mimeType": "text/html", "body": {"data": _b64("<p>ignored</p>")}},
+                ],
+            },
+            {"mimeType": "application/pdf", "filename": "a.pdf", "body": {"attachmentId": "x"}},
+        ],
+    }
+
+    assert extract_body(payload) == "Добрий день\nСерійний номер: SN-1"
+
+
+def test_extract_body_strips_html_and_skips_scripts():
+    from app.services.gmail_provider import extract_body
+
+    html = "<style>p{}</style><div>Hello</div><p>Model <b>X1</b></p><script>alert(1)</script>"
+
+    assert extract_body({"mimeType": "text/html", "body": {"data": _b64(html)}}) == "Hello\nModel X1"
+
+
+def test_extract_body_handles_missing_and_long_text():
+    from app.services.gmail_provider import MAX_BODY, extract_body
+
+    assert extract_body({"mimeType": "multipart/mixed", "parts": []}) is None
+    assert len(extract_body({"mimeType": "text/plain", "body": {"data": _b64("a" * (MAX_BODY + 50))}})) == MAX_BODY
+
+
+async def test_gmail_provider_returns_the_message_body(monkeypatch):
+    payload = {"headers": [], "mimeType": "text/plain", "body": {"data": _b64("Мій принтер не працює")}}
+    body = {"id": "m1", "threadId": "t1", "labelIds": [], "internalDate": "1767225600000", "payload": payload}
+    mock_gmail(monkeypatch, lambda request: httpx.Response(200, json=body))
+
+    meta = await GmailProvider("token").get_message_meta("m1")
+
+    assert meta.body == "Мій принтер не працює"
+
+
+async def test_sync_stores_the_message_body(client, session_maker):
+    user_id, _ = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    provider = FakeProvider(count=1)
+    provider.messages[0].body = "Повний текст листа"
+
+    async with session_maker() as session:
+        await sync_emails(session, account, provider)
+
+    async with session_maker() as session:
+        assert (await session.execute(select(Email.body))).scalar_one() == "Повний текст листа"

@@ -1,5 +1,6 @@
 import base64
 import logging
+from html.parser import HTMLParser
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import getaddresses, parseaddr
@@ -15,7 +16,57 @@ TIMEOUT = 10.0
 MAX_SENDER = 255
 MAX_SUBJECT = 500
 MAX_SNIPPET = 500
-META_FIELDS = "id,threadId,labelIds,snippet,internalDate,payload(headers,parts(filename))"
+MAX_BODY = 20_000
+META_FIELDS = "id,threadId,labelIds,snippet,internalDate,payload"
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag in ("br", "p", "div", "li", "tr"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style") and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip:
+            self.parts.append(data)
+
+
+def _decode(data: str) -> str:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", errors="replace")
+
+
+def _find_text(payload: dict, mime_type: str) -> str | None:
+    if payload.get("mimeType") == mime_type and payload.get("body", {}).get("data"):
+        return _decode(payload["body"]["data"])
+    for part in payload.get("parts", []):
+        found = _find_text(part, mime_type)
+        if found:
+            return found
+    return None
+
+
+def extract_body(payload: dict) -> str | None:
+    text = _find_text(payload, "text/plain")
+    if text is None:
+        html = _find_text(payload, "text/html")
+        if html is None:
+            return None
+        parser = _TextExtractor()
+        parser.feed(html)
+        text = "".join(parser.parts)
+    lines = [line.strip() for line in text.replace("\r", "").split("\n")]
+    cleaned = "\n".join(line for line in lines if line)
+    return cleaned[:MAX_BODY] or None
 
 
 def _error_message(response: httpx.Response) -> str:
@@ -66,6 +117,7 @@ class GmailProvider:
             is_read="UNREAD" not in labels,
             is_spam="SPAM" in labels,
             is_trash="TRASH" in labels,
+            body=extract_body(payload),
         )
 
     async def reply_recipient(self, message_id: str, own_address: str) -> str:

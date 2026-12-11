@@ -50,6 +50,7 @@ async def sync_emails(
                     sender=meta.sender,
                     subject=meta.subject,
                     snippet=meta.snippet,
+                    body=meta.body,
                     received_at=meta.received_at,
                     has_attachments=meta.has_attachments,
                     is_read=meta.is_read,

@@ -6,6 +6,7 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
 import Skeleton from 'primevue/skeleton'
+import WarrantyRules from '../components/WarrantyRules.vue'
 import { isAxiosError } from 'axios'
 import { getErrorMessage } from '../services/errors'
 import { validatePassword } from '../services/validation'
@@ -216,6 +217,8 @@ onMounted(() => {
         </li>
       </ul>
     </section>
+
+    <WarrantyRules />
 
     <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Change password</h2>
