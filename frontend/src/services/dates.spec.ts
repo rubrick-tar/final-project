@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayOf, fromInputDay, isOverdue, localDay, toInputDay } from './dates'
+import { dayOf, fromInputDay, isOverdue, isPastDay, localDay, toInputDay } from './dates'
 import type { Task } from '../types/task'
 
 function task(due: string | null, status: Task['status'] = 'todo'): Task {
@@ -20,6 +20,12 @@ describe('dates', () => {
   it('reads the due day from the ISO date', () => {
     expect(dayOf(task('2030-01-15T00:00:00Z'))).toBe('2030-01-15')
     expect(dayOf(task(null))).toBe('')
+  })
+
+  it('tells past days from today and the future', () => {
+    expect(isPastDay('2000-01-01')).toBe(true)
+    expect(isPastDay(localDay(new Date()))).toBe(false)
+    expect(isPastDay('2999-01-01')).toBe(false)
   })
 
   it('marks past open tasks as overdue', () => {
