@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
-from app.api.routes import agent, analytics, auth, emails, followups, gmail, tasks, users, warranty_rules
+from app.api.routes import agent, analytics, auth, cases, emails, followups, gmail, tasks, users, warranty_rules
 
 app = FastAPI(title="AI MailMate API")
 
@@ -27,6 +27,7 @@ app.include_router(tasks.router, prefix="/api")
 app.include_router(agent.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(warranty_rules.router, prefix="/api")
+app.include_router(cases.router, prefix="/api")
 
 
 @app.exception_handler(DataError)
