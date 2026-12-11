@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -22,7 +24,7 @@ from app.services import email_classification
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
 from app.services.task_extraction import extract_tasks
-from app.services.email_classification import Classification
+from app.services.email_classification import Category, Classification, Priority
 from app.services import gmail as gmail_service
 from app.services.email_sync import sync_emails
 from app.services.gmail_provider import GmailProvider
@@ -83,6 +85,11 @@ async def list_emails(
     is_read: bool | None = None,
     has_attachments: bool | None = None,
     account_id: UUID | None = None,
+    sender: str | None = Query(None, max_length=200),
+    category: Category | Literal["unclassified"] | None = None,
+    priority: Priority | None = None,
+    received_from: date | None = None,
+    received_to: date | None = None,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
@@ -103,8 +110,25 @@ async def list_emails(
         conditions.append(Email.has_attachments == has_attachments)
     if account_id is not None:
         conditions.append(Email.connected_account_id == account_id)
+    if sender:
+        conditions.append(Email.sender.icontains(sender, autoescape=True))
+    if category == "unclassified":
+        conditions.append(EmailCategory.id.is_(None))
+    elif category:
+        conditions.append(EmailCategory.category == category)
+    if priority:
+        conditions.append(EmailCategory.priority == priority)
+    if received_from:
+        conditions.append(Email.received_at >= datetime.combine(received_from, time(), tzinfo=timezone.utc))
+    if received_to:
+        conditions.append(Email.received_at < datetime.combine(received_to + timedelta(days=1), time(), tzinfo=timezone.utc))
 
-    total = await db.scalar(select(func.count()).select_from(Email).where(*conditions))
+    total = await db.scalar(
+        select(func.count())
+        .select_from(Email)
+        .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
+        .where(*conditions)
+    )
     result = await db.execute(
         select(Email, EmailCategory)
         .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
