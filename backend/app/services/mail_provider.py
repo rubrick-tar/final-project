@@ -17,6 +17,8 @@ class MessageMeta:
     received_at: datetime
     has_attachments: bool
     is_read: bool
+    is_spam: bool = False
+    is_trash: bool = False
 
 
 class MailProvider(Protocol):

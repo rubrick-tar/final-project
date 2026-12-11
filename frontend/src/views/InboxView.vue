@@ -2,11 +2,12 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, LoaderCircle, Paperclip, RefreshCw } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
+import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
 import { useToastStore } from '../stores/toast'
-import type { ReplyStyle } from '../types/email'
+import { CATEGORIES, PRIORITIES, type ReplyStyle } from '../types/email'
 import type { TaskSuggestion } from '../types/task'
 
 const store = useEmailsStore()
@@ -14,13 +15,21 @@ const toast = useToastStore()
 const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
 
+const filterField =
+  'h-9 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted aria-[invalid=true]:outline-error'
+
+function badDate(text: string) {
+  return text.trim() !== '' && fromInputDay(text) === null
+}
+
 const outlineButton =
   'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
-const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
+const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
 const confirmDialog = ref<HTMLDialogElement | null>(null)
+const classifyingAll = ref(false)
 
 interface Suggestion extends TaskSuggestion {
   added: boolean
@@ -43,6 +52,28 @@ async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<u
 
 function summarize(id: string) {
   run('summary', () => store.summarize(id))
+}
+
+async function classifyAll() {
+  classifyingAll.value = true
+  try {
+    const result = await store.classifyBatch()
+    const left = result.remaining ? ` ${result.remaining} left.` : ''
+    const failed = result.failed ? ` ${result.failed} could not be classified.` : ''
+    if (result.stopped_by_limit) {
+      toast.push(`The AI limit was reached after ${result.classified} emails.${left} Try again in a minute.`, 'error')
+    } else {
+      toast.push(`Classified ${result.classified} emails.${left}${failed}`)
+    }
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'Could not classify your mail.'), 'error')
+  } finally {
+    classifyingAll.value = false
+  }
+}
+
+function toggleSpam(id: string, isSpam: boolean) {
+  run('spam', () => store.setSpam(id, isSpam), isSpam ? 'Marked as spam.' : 'Moved out of spam.')
 }
 
 function classify(id: string) {
@@ -155,10 +186,16 @@ onBeforeUnmount(() => clearTimeout(timer))
   <section>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight text-ink">Inbox</h1>
-      <PillButton :loading="store.syncing" @click="sync">
-        <RefreshCw v-if="!store.syncing" class="size-4" aria-hidden="true" />
-        Sync Gmail
-      </PillButton>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :class="outlineButton" :disabled="classifyingAll || store.syncing" @click="classifyAll">
+          <LoaderCircle v-if="classifyingAll" class="size-4 animate-spin" aria-hidden="true" />
+          Classify unclassified
+        </button>
+        <PillButton :loading="store.syncing" @click="sync">
+          <RefreshCw v-if="!store.syncing" class="size-4" aria-hidden="true" />
+          Sync Gmail
+        </PillButton>
+      </div>
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-3">
@@ -178,7 +215,45 @@ onBeforeUnmount(() => clearTimeout(timer))
         <input v-model="store.filters.attachmentsOnly" type="checkbox" class="size-4 accent-accent" />
         Attachments
       </label>
+      <label class="inline-flex items-center gap-2 text-sm text-ink-2">
+        <input v-model="store.filters.spamOnly" type="checkbox" class="size-4 accent-accent" />
+        Spam only
+      </label>
     </div>
+
+    <div class="mt-3 flex flex-wrap items-end gap-3">
+      <div>
+        <label for="filter-sender" class="block text-xs text-muted">Sender</label>
+        <input id="filter-sender" v-model="store.filters.sender" type="search" autocomplete="off" placeholder="Name or address" :class="filterField" class="w-48" />
+      </div>
+      <div>
+        <label for="filter-category" class="block text-xs text-muted">Category</label>
+        <select id="filter-category" v-model="store.filters.category" :class="filterField">
+          <option value="">Any</option>
+          <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
+          <option value="unclassified">Unclassified</option>
+        </select>
+      </div>
+      <div>
+        <label for="filter-priority" class="block text-xs text-muted">Priority</label>
+        <select id="filter-priority" v-model="store.filters.priority" :class="filterField">
+          <option value="">Any</option>
+          <option v-for="p in PRIORITIES" :key="p" :value="p">{{ p }}</option>
+        </select>
+      </div>
+      <div>
+        <label for="filter-from" class="block text-xs text-muted">From</label>
+        <input id="filter-from" v-model="store.filters.from" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :aria-invalid="badDate(store.filters.from)" :class="filterField" class="w-32" />
+      </div>
+      <div>
+        <label for="filter-to" class="block text-xs text-muted">To</label>
+        <input id="filter-to" v-model="store.filters.to" inputmode="numeric" autocomplete="off" placeholder="DD.MM.YYYY" :aria-invalid="badDate(store.filters.to)" :class="filterField" class="w-32" />
+      </div>
+      <button v-if="store.hasFilters" type="button" :class="outlineButton" @click="store.resetFilters()">Reset</button>
+    </div>
+    <p v-if="badDate(store.filters.from) || badDate(store.filters.to)" role="alert" class="mt-2 text-sm text-error">
+      Write dates as DD.MM.YYYY. An invalid date is ignored.
+    </p>
 
     <div class="mt-4 grid gap-6 min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div :class="{ 'max-[59.99rem]:hidden': store.selected }" class="min-w-0">
@@ -229,6 +304,7 @@ onBeforeUnmount(() => clearTimeout(timer))
                 <span class="min-w-0 truncate text-ink" :class="email.is_read ? '' : 'font-semibold'">
                   {{ email.subject || '(no subject)' }}
                 </span>
+                <span v-if="email.is_spam" class="shrink-0 rounded-full bg-paper-3 px-2 text-xs font-semibold text-error">Spam</span>
                 <span
                   v-if="email.category"
                   class="shrink-0 rounded-full px-2 text-xs font-semibold"
@@ -303,8 +379,12 @@ onBeforeUnmount(() => clearTimeout(timer))
             <LoaderCircle v-if="busy === 'classify'" class="size-4 animate-spin" aria-hidden="true" />
             {{ store.selected.category ? 'Reclassify' : 'Classify' }}
           </button>
-          <button type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
-          <button type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
+          <button type="button" :class="outlineButton" :disabled="!!busy" @click="toggleSpam(store.selected.id, !store.selected.is_spam)">
+            <LoaderCircle v-if="busy === 'spam'" class="size-4 animate-spin" aria-hidden="true" />
+            {{ store.selected.is_spam ? 'Not spam' : 'Mark as spam' }}
+          </button>
+          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
+          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
             <LoaderCircle v-if="busy === 'tasks'" class="size-4 animate-spin" aria-hidden="true" />
             Create Task
           </button>
@@ -333,7 +413,11 @@ onBeforeUnmount(() => clearTimeout(timer))
           </ul>
         </div>
 
-        <form v-if="replyOpen" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
+        <p v-if="store.selected.is_spam" class="rounded-card bg-paper-2 p-4 text-sm text-ink-2">
+          Gmail marked this message as spam. Replying and creating tasks are turned off, and the assistant does not see it. Use Not spam if it is a real message.
+        </p>
+
+        <form v-if="replyOpen && !store.selected.is_spam" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="text-base font-semibold text-ink">Reply</h3>
             <div class="flex items-center gap-2">

@@ -1,11 +1,24 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '../services/api'
+import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
-import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
+import type { ClassifyBatchResult, Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
 import type { TaskSuggestion } from '../types/task'
 
 export const PAGE_SIZE = 25
+
+const emptyFilters = (): EmailFilters => ({
+  q: '',
+  unreadOnly: false,
+  attachmentsOnly: false,
+  spamOnly: false,
+  sender: '',
+  category: '',
+  priority: '',
+  from: '',
+  to: '',
+})
 
 export const useEmailsStore = defineStore('emails', () => {
   const items = ref<Email[]>([])
@@ -14,7 +27,7 @@ export const useEmailsStore = defineStore('emails', () => {
   const loading = ref(false)
   const syncing = ref(false)
   const error = ref('')
-  const filters = ref<EmailFilters>({ q: '', unreadOnly: false, attachmentsOnly: false })
+  const filters = ref<EmailFilters>(emptyFilters())
   const selectedId = ref<string | null>(null)
   let requestId = 0
 
@@ -27,7 +40,21 @@ export const useEmailsStore = defineStore('emails', () => {
     if (f.q.trim()) p.q = f.q.trim()
     if (f.unreadOnly) p.is_read = false
     if (f.attachmentsOnly) p.has_attachments = true
+    if (f.spamOnly) p.spam = 'only'
+    if (f.sender.trim()) p.sender = f.sender.trim()
+    if (f.category) p.category = f.category
+    if (f.priority) p.priority = f.priority
+    const from = fromInputDay(f.from)
+    const to = fromInputDay(f.to)
+    if (from) p.received_from = from
+    if (to) p.received_to = to
     return p
+  }
+
+  const hasFilters = computed(() => JSON.stringify(filters.value) !== JSON.stringify(emptyFilters()))
+
+  function resetFilters() {
+    filters.value = emptyFilters()
   }
 
   async function load(target = 1) {
@@ -75,9 +102,23 @@ export const useEmailsStore = defineStore('emails', () => {
     update(id, data)
   }
 
+  async function setSpam(id: string, isSpam: boolean) {
+    await api.patch(`/emails/${id}/spam`, { is_spam: isSpam })
+    const before = items.value.length
+    items.value = items.value.filter((e) => e.id !== id)
+    total.value = Math.max(0, total.value - (before - items.value.length))
+    if (selectedId.value === id) selectedId.value = null
+  }
+
   async function classify(id: string) {
     const { data } = await api.post<Pick<Email, 'category' | 'priority'>>(`/emails/${id}/classify`)
     update(id, { category: data.category, priority: data.priority })
+  }
+
+  async function classifyBatch() {
+    const { data } = await api.post<ClassifyBatchResult>('/emails/classify-batch')
+    await load(page.value)
+    return data
   }
 
   async function generateReply(id: string, style: ReplyStyle) {
@@ -107,12 +148,16 @@ export const useEmailsStore = defineStore('emails', () => {
     syncing,
     error,
     filters,
+    hasFilters,
+    resetFilters,
     selectedId,
     selected,
     load,
     sync,
     select,
     summarize,
+    setSpam,
+    classifyBatch,
     classify,
     generateReply,
     extractTasks,

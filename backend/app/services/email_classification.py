@@ -1,13 +1,21 @@
 import json
 import re
+import uuid
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.prompt_loader import load_prompt, wrap_untrusted_email
-from app.llm.provider import ChatMessage, LLMError, LLMProvider
+from app.llm.provider import (
+    ChatMessage,
+    LLMError,
+    LLMNotConfiguredError,
+    LLMProvider,
+    LLMRateLimitError,
+    LLMUnavailableError,
+)
 from app.models import Email, EmailCategory
 
 CATEGORIES = ("Work", "Personal", "Finance", "Newsletter", "Promotion", "Notification", "Other")
@@ -83,3 +91,31 @@ async def classify_email(db: AsyncSession, email: Email, llm: LLMProvider) -> Em
 
 async def set_manual_classification(db: AsyncSession, email: Email, value: Classification) -> EmailCategory:
     return await _save(db, email, value, is_manual=True)
+
+
+def _unclassified(user_id: uuid.UUID):
+    return (
+        select(Email)
+        .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
+        .where(Email.user_id == user_id, Email.is_spam.is_(False), EmailCategory.id.is_(None))
+    )
+
+
+async def classify_unclassified(db: AsyncSession, user_id: uuid.UUID, llm: LLMProvider, limit: int) -> dict:
+    query = _unclassified(user_id).order_by(Email.received_at.desc(), Email.id).limit(limit)
+    emails = list((await db.execute(query)).scalars())
+    classified = failed = 0
+    stopped = False
+    for email in emails:
+        try:
+            await classify_email(db, email, llm)
+            classified += 1
+        except LLMRateLimitError:
+            stopped = True
+            break
+        except (LLMNotConfiguredError, LLMUnavailableError):
+            raise
+        except LLMError:
+            failed += 1
+    remaining = await db.scalar(select(func.count()).select_from(_unclassified(user_id).subquery()))
+    return {"classified": classified, "failed": failed, "remaining": remaining, "stopped_by_limit": stopped}

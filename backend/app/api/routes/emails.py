@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -17,12 +19,12 @@ from app.llm.provider import (
 )
 from app.models import ConnectedAccount, Email, EmailCategory, User
 from app.schemas.task import TaskSuggestions
-from app.schemas.email import ClassificationRead, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SummaryRead, SyncResult
+from app.schemas.email import ClassificationRead, ClassifyBatchResult, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
 from app.services import email_classification
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
 from app.services.task_extraction import extract_tasks
-from app.services.email_classification import Classification
+from app.services.email_classification import Category, Classification, Priority
 from app.services import gmail as gmail_service
 from app.services.email_sync import sync_emails
 from app.services.gmail_provider import GmailProvider
@@ -83,12 +85,18 @@ async def list_emails(
     is_read: bool | None = None,
     has_attachments: bool | None = None,
     account_id: UUID | None = None,
+    spam: Literal["only"] | None = None,
+    sender: str | None = Query(None, max_length=200),
+    category: Category | Literal["unclassified"] | None = None,
+    priority: Priority | None = None,
+    received_from: date | None = None,
+    received_to: date | None = None,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    conditions = [Email.user_id == current_user.id]
+    conditions = [Email.user_id == current_user.id, Email.is_spam.is_(spam == "only")]
     if q:
         conditions.append(
             or_(
@@ -103,8 +111,25 @@ async def list_emails(
         conditions.append(Email.has_attachments == has_attachments)
     if account_id is not None:
         conditions.append(Email.connected_account_id == account_id)
+    if sender:
+        conditions.append(Email.sender.icontains(sender, autoescape=True))
+    if category == "unclassified":
+        conditions.append(EmailCategory.id.is_(None))
+    elif category:
+        conditions.append(EmailCategory.category == category)
+    if priority:
+        conditions.append(EmailCategory.priority == priority)
+    if received_from:
+        conditions.append(Email.received_at >= datetime.combine(received_from, time(), tzinfo=timezone.utc))
+    if received_to:
+        conditions.append(Email.received_at < datetime.combine(received_to + timedelta(days=1), time(), tzinfo=timezone.utc))
 
-    total = await db.scalar(select(func.count()).select_from(Email).where(*conditions))
+    total = await db.scalar(
+        select(func.count())
+        .select_from(Email)
+        .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
+        .where(*conditions)
+    )
     result = await db.execute(
         select(Email, EmailCategory)
         .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
@@ -123,6 +148,19 @@ async def read_email(email_id: UUID, current_user: User = Depends(get_current_us
     return to_read(email, await email_classification.get_classification(db, email))
 
 
+@router.post("/classify-batch", response_model=ClassifyBatchResult)
+async def classify_batch(
+    limit: int = Query(20, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    llm: LLMProvider = Depends(get_llm_provider),
+):
+    try:
+        return await email_classification.classify_unclassified(db, current_user.id, llm, limit)
+    except LLMError as error:
+        raise llm_http_error(error) from error
+
+
 @router.post("/{email_id}/classify", response_model=ClassificationRead)
 async def classify(
     email_id: UUID,
@@ -135,6 +173,20 @@ async def classify(
         return await email_classification.classify_email(db, email, llm)
     except LLMError as error:
         raise llm_http_error(error) from error
+
+
+@router.patch("/{email_id}/spam", response_model=EmailRead)
+async def update_spam(
+    email_id: UUID,
+    body: SpamUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    email = await get_owned_email(db, email_id, current_user)
+    email.is_spam = body.is_spam
+    await db.commit()
+    await db.refresh(email)
+    return to_read(email, await email_classification.get_classification(db, email))
 
 
 @router.put("/{email_id}/classification", response_model=ClassificationRead)
@@ -214,6 +266,8 @@ async def send_reply(
 
 
 async def reply_via_provider(db: AsyncSession, email: Email, text: str, send: bool) -> str:
+    if email.is_spam:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cannot reply to a spam email")
     account = await db.get(ConnectedAccount, email.connected_account_id)
     try:
         provider = await get_provider(db, account)

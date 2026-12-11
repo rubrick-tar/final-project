@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from app.api.routes import emails as emails_route
+from app.models import Email
 from app.services import gmail_provider
 from app.services.email_reply import MAX_REPLY_CHARS, reply_subject
 from app.services.gmail_provider import GmailProvider
@@ -228,3 +229,22 @@ async def test_reply_goes_to_the_other_party(monkeypatch, headers, expected):
     )
 
     assert await GmailProvider("token").reply_recipient("m1", "me@example.com") == expected
+
+
+async def mark_spam(session_maker, email_id):
+    async with session_maker() as session:
+        (await session.get(Email, email_id)).is_spam = True
+        await session.commit()
+
+
+@pytest.mark.parametrize("action", ["draft", "send"])
+async def test_cannot_reply_to_spam(client, session_maker, provider, action):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+    await mark_spam(session_maker, email_id)
+    body = {"body": "Hi", "confirm": True} if action == "send" else {"body": "Hi"}
+
+    response = await client.post(f"/api/emails/{email_id}/{action}", headers=headers, json=body)
+
+    assert response.status_code == 409
+    assert provider.calls == [] and provider.sent == []

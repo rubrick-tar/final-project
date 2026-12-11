@@ -1,13 +1,18 @@
 from datetime import datetime, timedelta, timezone
+import json
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 
 from app.api.routes import emails as emails_route
 from app.core.encryption import encrypt_token
-from app.models import ConnectedAccount, Email
+from app.models import ConnectedAccount, Email, EmailCategory
+from app.services import gmail_provider
 from app.services.email_sync import sync_emails
+from app.services.gmail_provider import GmailProvider
 from app.services.mail_provider import MailProviderError, MessageMeta
 
 USER = {"email": "me@example.com", "password": "LongEnough123", "full_name": "Me User"}
@@ -277,3 +282,198 @@ async def test_detail_returns_own_email_and_404_for_unknown(client, session_make
 
     assert found.json()["subject"] == "hello"
     assert missing.status_code == 404
+
+
+async def add_category(session_maker, email, category, priority):
+    async with session_maker() as session:
+        session.add(EmailCategory(user_id=email.user_id, email_id=email.id, category=category, priority=priority))
+        await session.commit()
+
+
+async def subjects(client, headers, **params):
+    page = (await client.get("/api/emails", params=params, headers=headers)).json()
+    return sorted(item["subject"] for item in page["items"]), page["total"]
+
+
+async def test_list_filters_by_sender(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    await add_email(session_maker, account, "a", subject="one", sender="Olena <olena@corp.com>")
+    await add_email(session_maker, account, "b", subject="two", sender="shop@store.com")
+
+    assert await subjects(client, headers, sender="OLENA") == (["one"], 1)
+    assert await subjects(client, headers, sender="%") == ([], 0)
+
+
+async def test_list_filters_by_category_priority_and_unclassified(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    work = await add_email(session_maker, account, "a", subject="work-high")
+    promo = await add_email(session_maker, account, "b", subject="promo-low")
+    await add_email(session_maker, account, "c", subject="plain")
+    await add_category(session_maker, work, "Work", "High")
+    await add_category(session_maker, promo, "Promotion", "Low")
+
+    assert await subjects(client, headers, category="Work") == (["work-high"], 1)
+    assert await subjects(client, headers, priority="Low") == (["promo-low"], 1)
+    assert await subjects(client, headers, category="unclassified") == (["plain"], 1)
+    assert await subjects(client, headers, category="Work", priority="Low") == ([], 0)
+
+
+async def test_list_rejects_unknown_category_and_priority(client, session_maker):
+    _, headers = await register_and_login(client)
+
+    assert (await client.get("/api/emails", params={"category": "Spam"}, headers=headers)).status_code == 422
+    assert (await client.get("/api/emails", params={"priority": "Urgent"}, headers=headers)).status_code == 422
+
+
+async def test_list_filters_by_date_range_inclusive(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    for message_id, moment in [
+        ("a", datetime(2026, 3, 9, 23, 59, tzinfo=timezone.utc)),
+        ("b", datetime(2026, 3, 10, 0, 0, tzinfo=timezone.utc)),
+        ("c", datetime(2026, 3, 12, 23, 59, tzinfo=timezone.utc)),
+        ("d", datetime(2026, 3, 13, 0, 0, tzinfo=timezone.utc)),
+    ]:
+        await add_email(session_maker, account, message_id, subject=message_id, received_at=moment)
+
+    assert await subjects(client, headers, received_from="2026-03-10", received_to="2026-03-12") == (["b", "c"], 2)
+    assert await subjects(client, headers, received_from="2026-03-13") == (["d"], 1)
+    assert await subjects(client, headers, received_to="2026-03-09") == (["a"], 1)
+    assert (await client.get("/api/emails", params={"received_from": "10.03.2026"}, headers=headers)).status_code == 422
+
+
+async def test_filters_combine_with_pagination_and_total(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    for index in range(5):
+        email = await add_email(
+            session_maker, account, f"w{index}", subject=f"w{index}", received_at=NOW - timedelta(minutes=index)
+        )
+        await add_category(session_maker, email, "Work", "High")
+    await add_email(session_maker, account, "x", subject="other")
+
+    page = (await client.get("/api/emails", params={"category": "Work", "limit": 2, "offset": 2}, headers=headers)).json()
+
+    assert page["total"] == 5
+    assert [item["subject"] for item in page["items"]] == ["w2", "w3"]
+
+
+async def test_category_filter_does_not_leak_other_users(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    other_id, _ = await register_and_login(client, OTHER)
+    mine = await add_email(session_maker, await add_account(session_maker, user_id), "a", subject="mine")
+    theirs = await add_email(session_maker, await add_account(session_maker, other_id, "o@gmail.com"), "b", subject="theirs")
+    await add_category(session_maker, mine, "Work", "High")
+    await add_category(session_maker, theirs, "Work", "High")
+
+    assert await subjects(client, headers, category="Work") == (["mine"], 1)
+    assert await subjects(client, headers, category="unclassified") == ([], 0)
+
+
+async def test_sync_keeps_spam_flag_and_skips_trash(client, session_maker):
+    user_id, _ = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    provider = FakeProvider()
+    provider.messages = [
+        MessageMeta("inbox", "t1", "a@example.com", "Inbox", "s", NOW, False, True),
+        MessageMeta("spam", "t2", "b@example.com", "Spam", "s", NOW, False, True, is_spam=True),
+        MessageMeta("trash", "t3", "c@example.com", "Trash", "s", NOW, False, True, is_trash=True),
+    ]
+
+    async with session_maker() as session:
+        created = await sync_emails(session, account, provider)
+
+    assert created == 2
+    async with session_maker() as session:
+        rows = {e.provider_message_id: e.is_spam for e in (await session.execute(select(Email))).scalars()}
+    assert rows == {"inbox": False, "spam": True}
+
+
+async def test_list_hides_spam_by_default_and_shows_it_on_request(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    await add_email(session_maker, account, "a", subject="normal")
+    await add_email(session_maker, account, "b", subject="junk", is_spam=True)
+
+    assert await subjects(client, headers) == (["normal"], 1)
+    assert await subjects(client, headers, spam="only") == (["junk"], 1)
+    assert (await client.get("/api/emails", params={"spam": "all"}, headers=headers)).status_code == 422
+
+
+async def test_spam_filter_is_isolated_between_users(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    other_id, _ = await register_and_login(client, OTHER)
+    await add_email(session_maker, await add_account(session_maker, user_id), "a", subject="mine", is_spam=True)
+    await add_email(
+        session_maker, await add_account(session_maker, other_id, "o@gmail.com"), "b", subject="theirs", is_spam=True
+    )
+
+    assert await subjects(client, headers, spam="only") == (["mine"], 1)
+
+
+def mock_gmail(monkeypatch, handler):
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gmail_provider,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+
+
+async def test_gmail_provider_lists_spam_and_trash(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"messages": [{"id": "m1"}]})
+
+    mock_gmail(monkeypatch, handler)
+
+    assert await GmailProvider("token").list_message_ids(5) == (["m1"], None)
+    assert requests[0].url.params["includeSpamTrash"] == "true"
+
+
+@pytest.mark.parametrize(
+    "labels, spam, trash",
+    [(["INBOX", "UNREAD"], False, False), (["SPAM"], True, False), (["TRASH", "UNREAD"], False, True)],
+)
+async def test_gmail_provider_reads_spam_and_trash_labels(monkeypatch, labels, spam, trash):
+    body = {"id": "m1", "threadId": "t1", "labelIds": labels, "internalDate": "1767225600000", "payload": {"headers": []}}
+    mock_gmail(monkeypatch, lambda request: httpx.Response(200, json=body))
+
+    meta = await GmailProvider("token").get_message_meta("m1")
+
+    assert (meta.is_spam, meta.is_trash) == (spam, trash)
+
+
+async def test_user_can_toggle_spam_flag(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    email = await add_email(session_maker, account, "a", subject="junk", is_spam=True)
+
+    freed = await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False}, headers=headers)
+
+    assert freed.status_code == 200 and freed.json()["is_spam"] is False
+    assert await subjects(client, headers) == (["junk"], 1)
+    assert await subjects(client, headers, spam="only") == ([], 0)
+
+    marked = await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": True}, headers=headers)
+    assert marked.json()["is_spam"] is True
+    assert await subjects(client, headers) == ([], 0)
+
+
+async def test_spam_flag_rejects_invalid_body_and_other_users(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    other_id, other_headers = await register_and_login(client, OTHER)
+    email = await add_email(session_maker, await add_account(session_maker, user_id), "a", is_spam=True)
+
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={}, headers=headers)).status_code == 422
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False}, headers=other_headers)).status_code == 404
+    assert (await client.patch(f"/api/emails/{uuid4()}/spam", json={"is_spam": False}, headers=headers)).status_code == 404
+    assert (await client.patch(f"/api/emails/{email.id}/spam", json={"is_spam": False})).status_code == 401
+    assert await subjects(client, headers, spam="only") == (["Subject"], 1)

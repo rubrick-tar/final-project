@@ -20,6 +20,7 @@ class EmailRead(BaseModel):
     received_at: datetime
     has_attachments: bool
     is_read: bool
+    is_spam: bool
     summary: str | None
     category: str | None = None
     priority: str | None = None
@@ -30,6 +31,17 @@ class EmailPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class SpamUpdate(BaseModel):
+    is_spam: bool
+
+
+class ClassifyBatchResult(BaseModel):
+    classified: int
+    failed: int
+    remaining: int
+    stopped_by_limit: bool
 
 
 class SyncResult(BaseModel):

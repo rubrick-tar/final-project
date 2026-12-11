@@ -4,7 +4,7 @@ import { api } from '../services/api'
 import { useEmailsStore } from './emails'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
@@ -22,6 +22,7 @@ function email(id: string) {
     received_at: '2026-01-01T10:00:00Z',
     has_attachments: false,
     is_read: false,
+    is_spam: false,
     summary: null,
     category: null,
     priority: null,
@@ -46,11 +47,88 @@ describe('emails store', () => {
   it('maps filters to query params', async () => {
     get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
     const store = useEmailsStore()
-    store.filters = { q: ' invoice ', unreadOnly: true, attachmentsOnly: true }
+    store.filters = { ...store.filters, q: ' invoice ', unreadOnly: true, attachmentsOnly: true }
     await store.load()
     expect(get).toHaveBeenCalledWith('/emails', {
       params: { limit: 25, offset: 0, q: 'invoice', is_read: false, has_attachments: true },
     })
+  })
+
+  it('maps sender, category, priority and dates to query params', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters = {
+      ...store.filters,
+      sender: ' olena ',
+      category: 'unclassified',
+      priority: 'High',
+      from: '05.03.2026',
+      to: '12/03/2026',
+    }
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', {
+      params: {
+        limit: 25,
+        offset: 0,
+        sender: 'olena',
+        category: 'unclassified',
+        priority: 'High',
+        received_from: '2026-03-05',
+        received_to: '2026-03-12',
+      },
+    })
+  })
+
+  it('asks only for spam when the spam filter is on', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters.spamOnly = true
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0, spam: 'only' } })
+    expect(store.hasFilters).toBe(true)
+  })
+
+  it('ignores invalid dates', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters = { ...store.filters, from: '31.02.2026', to: 'tomorrow' }
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0 } })
+  })
+
+  it('reports active filters and resets them', () => {
+    const store = useEmailsStore()
+    expect(store.hasFilters).toBe(false)
+    store.filters.category = 'Work'
+    expect(store.hasFilters).toBe(true)
+    store.resetFilters()
+    expect(store.hasFilters).toBe(false)
+    expect(store.filters.category).toBe('')
+  })
+
+  it('removes an email from the list after its spam flag changes', async () => {
+    get.mockResolvedValue({ data: { items: [email('1'), email('2')], total: 2, limit: 25, offset: 0 } })
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    const store = useEmailsStore()
+    await store.load()
+    store.select('1')
+    await store.setSpam('1', false)
+    expect(api.patch).toHaveBeenCalledWith('/emails/1/spam', { is_spam: false })
+    expect(store.items.map((e) => e.id)).toEqual(['2'])
+    expect(store.total).toBe(1)
+    expect(store.selectedId).toBeNull()
+  })
+
+  it('classifies in a batch and reloads the current page', async () => {
+    get.mockResolvedValue({ data: { items: [email('1')], total: 30, limit: 25, offset: 25 } })
+    const result = { classified: 20, failed: 0, remaining: 5, stopped_by_limit: false }
+    post.mockResolvedValue({ data: result })
+    const store = useEmailsStore()
+    await store.load(2)
+    get.mockClear()
+    expect(await store.classifyBatch()).toEqual(result)
+    expect(post).toHaveBeenCalledWith('/emails/classify-batch')
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 25 } })
   })
 
   it('replaces the list with the requested page', async () => {

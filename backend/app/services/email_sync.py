@@ -36,7 +36,11 @@ async def sync_emails(
         new_ids = [message_id for message_id in ids if message_id not in existing]
         if not new_ids:
             break
+        stored = 0
         for meta in await asyncio.gather(*(provider.get_message_meta(message_id) for message_id in new_ids)):
+            if meta.is_trash:
+                continue
+            stored += 1
             db.add(
                 Email(
                     user_id=account.user_id,
@@ -49,10 +53,11 @@ async def sync_emails(
                     received_at=meta.received_at,
                     has_attachments=meta.has_attachments,
                     is_read=meta.is_read,
+                    is_spam=meta.is_spam,
                 )
             )
         await db.commit()
-        created += len(new_ids)
+        created += stored
         if page_token is None:
             break
     return created
