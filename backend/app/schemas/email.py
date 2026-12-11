@@ -70,6 +70,7 @@ class ReplyRead(BaseModel):
 
 class DraftRequest(BaseModel):
     body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REPLY_CHARS)]
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)] | None = None
 
 
 class DraftRead(BaseModel):

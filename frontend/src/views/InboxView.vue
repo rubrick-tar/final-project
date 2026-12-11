@@ -28,6 +28,7 @@ const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'sen
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
+const replySubjectText = ref('')
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const classifyingAll = ref(false)
 
@@ -112,12 +113,12 @@ async function addTask(emailId: string, item: Suggestion) {
 }
 
 function saveDraft(id: string) {
-  run('draft', () => store.saveDraft(id, replyText.value), 'Draft saved to Gmail.')
+  run('draft', () => store.saveDraft(id, replyText.value, subjectToSend()), 'Draft saved to Gmail.')
 }
 
 async function confirmSend(id: string) {
   confirmDialog.value?.close()
-  if (await run('send', () => store.sendReply(id, replyText.value), 'Reply sent.')) {
+  if (await run('send', () => store.sendReply(id, replyText.value, subjectToSend()), 'Reply sent.')) {
     replyOpen.value = false
     replyText.value = ''
   }
@@ -134,6 +135,15 @@ watch(
 
 function replySubject(subject: string) {
   return subject.toLowerCase().startsWith('re:') ? subject : `Re: ${subject}`.trim()
+}
+
+function subjectToSend() {
+  return replySubjectText.value.trim() || replySubject(store.selected?.subject ?? '')
+}
+
+function openReply(subject: string) {
+  replySubjectText.value = replySubject(subject)
+  replyOpen.value = true
 }
 
 function senderName(sender: string) {
@@ -383,7 +393,7 @@ onBeforeUnmount(() => clearTimeout(timer))
             <LoaderCircle v-if="busy === 'spam'" class="size-4 animate-spin" aria-hidden="true" />
             {{ store.selected.is_spam ? 'Not spam' : 'Mark as spam' }}
           </button>
-          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
+          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="openReply(store.selected.subject)">Reply</button>
           <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
             <LoaderCircle v-if="busy === 'tasks'" class="size-4 animate-spin" aria-hidden="true" />
             Create Task
@@ -439,8 +449,18 @@ onBeforeUnmount(() => clearTimeout(timer))
           </div>
           <dl class="space-y-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
             <div class="flex gap-2"><dt class="w-14 shrink-0 text-muted">To</dt><dd>{{ store.selected.sender }}</dd></div>
-            <div class="flex gap-2"><dt class="w-14 shrink-0 text-muted">Subject</dt><dd>{{ replySubject(store.selected.subject) }}</dd></div>
           </dl>
+          <div class="flex items-center gap-2 text-sm">
+            <label for="reply-subject" class="w-14 shrink-0 text-muted">Subject</label>
+            <input
+              id="reply-subject"
+              v-model="replySubjectText"
+              maxlength="255"
+              autocomplete="off"
+              :placeholder="replySubject(store.selected.subject)"
+              class="h-9 min-w-0 flex-1 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
+            />
+          </div>
           <textarea
             v-model="replyText"
             rows="8"
@@ -470,7 +490,7 @@ onBeforeUnmount(() => clearTimeout(timer))
           <div class="p-6">
             <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
             <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
-              To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
+              To {{ store.selected.sender }}. Subject: {{ subjectToSend() }}. Sent emails cannot be recalled.
             </p>
             <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
             <div class="mt-4 flex justify-end gap-2">
