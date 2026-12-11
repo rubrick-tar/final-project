@@ -4,6 +4,7 @@ import { RouterLink, RouterView } from 'vue-router'
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 import {
+  BriefcaseBusiness,
   CalendarClock,
   ChartColumn,
   Inbox,
@@ -19,6 +20,7 @@ import { useAuthStore } from '../stores/auth'
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', glyph: LayoutDashboard },
+  { to: '/cases', label: 'Cases', glyph: BriefcaseBusiness },
   { to: '/inbox', label: 'Inbox', glyph: Inbox },
   { to: '/assistant', label: 'Assistant', glyph: Sparkles },
   { to: '/tasks', label: 'Tasks', glyph: ListChecks },
@@ -66,7 +68,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
           <MenuIcon v-else class="size-5" aria-hidden="true" />
         </template>
       </Button>
-      <RouterLink to="/dashboard" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
+      <RouterLink to="/dashboard" class="text-base font-semibold tracking-tight text-ink">WarrantyDesk</RouterLink>
       <Button class="ml-auto" label="Sign out" severity="secondary" variant="text" @click="signOut">
         <template #icon><LogOut class="size-4" aria-hidden="true" /></template>
       </Button>
