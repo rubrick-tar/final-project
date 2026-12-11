@@ -15,7 +15,7 @@ const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
 const busy = ref<'' | 'summary' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
@@ -160,7 +160,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       <input
         v-model="store.filters.q"
         type="search"
-        placeholder="Search mail"
+        placeholder="Search mail…"
+        autocomplete="off"
         aria-label="Search mail"
         class="h-9 w-full max-w-md rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
       />
@@ -215,7 +216,7 @@ onBeforeUnmount(() => clearTimeout(timer))
                   {{ senderName(email.sender) }}
                 </span>
                 <span class="flex shrink-0 items-center gap-2">
-                  <Paperclip v-if="email.has_attachments" class="size-3.5" aria-label="Has attachments" />
+                  <Paperclip v-if="email.has_attachments" class="size-3.5" role="img" aria-label="Has attachments" />
                   {{ shortDate(email.received_at) }}
                 </span>
               </div>
@@ -310,6 +311,7 @@ onBeforeUnmount(() => clearTimeout(timer))
               <input
                 v-model="item.title"
                 maxlength="255"
+                autocomplete="off"
                 :aria-label="`Task title ${index + 1}`"
                 :disabled="item.added"
                 class="h-9 min-w-0 flex-1 rounded-full bg-paper px-4 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2"
@@ -353,7 +355,7 @@ onBeforeUnmount(() => clearTimeout(timer))
             rows="8"
             maxlength="4000"
             aria-label="Reply text"
-            placeholder="Write your reply or generate one with AI."
+            placeholder="Write your reply or generate one with AI…"
             class="w-full rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
           />
           <div class="flex flex-wrap justify-end gap-2">
@@ -371,16 +373,19 @@ onBeforeUnmount(() => clearTimeout(timer))
         <dialog
           ref="confirmDialog"
           aria-labelledby="send-title"
-          class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40"
+          class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40"
+          @click.self="confirmDialog?.close()"
         >
-          <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
-          <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
-            To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
-          </p>
-          <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
-          <div class="mt-4 flex justify-end gap-2">
-            <button type="button" :class="outlineButton" @click="confirmDialog?.close()">Cancel</button>
-            <PillButton @click="confirmSend(store.selected.id)">Send reply</PillButton>
+          <div class="p-6">
+            <h2 id="send-title" class="text-lg font-semibold">Send this reply?</h2>
+            <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
+              To {{ store.selected.sender }}. Subject: {{ replySubject(store.selected.subject) }}. Sent emails cannot be recalled.
+            </p>
+            <p class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ replyText }}</p>
+            <div class="mt-4 flex justify-end gap-2">
+              <button type="button" :class="outlineButton" @click="confirmDialog?.close()">Cancel</button>
+              <PillButton @click="confirmSend(store.selected.id)">Send reply</PillButton>
+            </div>
           </div>
         </dialog>
       </article>

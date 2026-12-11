@@ -6,7 +6,16 @@ const toast = useToastStore()
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2" aria-live="polite">
+  <TransitionGroup
+    tag="div"
+    class="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2"
+    aria-live="polite"
+    enter-active-class="transition-[opacity,transform] duration-400 ease-out"
+    enter-from-class="translate-y-full opacity-0"
+    leave-active-class="transition-[opacity,transform] duration-200 ease-out"
+    leave-to-class="translate-y-2 opacity-0"
+    move-class="transition-transform duration-200 ease-out"
+  >
     <div
       v-for="item in toast.toasts"
       :key="item.id"
@@ -22,8 +31,8 @@ const toast = useToastStore()
         aria-label="Dismiss"
         @click="toast.dismiss(item.id)"
       >
-        <X class="size-4" />
+        <X class="size-4" aria-hidden="true" />
       </button>
     </div>
-  </div>
+  </TransitionGroup>
 </template>

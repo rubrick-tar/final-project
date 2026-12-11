@@ -16,7 +16,7 @@ const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteTarget = ref<Conversation | null>(null)
 
 const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3 disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
 
 const toolLabels: Record<string, string> = {
   search_emails: 'Searched emails',
@@ -139,7 +139,7 @@ onMounted(() => store.loadConversations())
     </aside>
 
     <div class="flex min-h-[70vh] min-w-0 flex-col rounded-card bg-paper-2 p-4">
-      <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite">
+      <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite" :aria-busy="store.sending">
         <div v-if="store.messagesLoading" class="animate-pulse space-y-3" aria-label="Loading messages">
           <div class="ml-auto h-10 w-1/2 rounded-2xl bg-paper-3" />
           <div class="h-16 w-3/4 rounded-2xl bg-paper-3" />
@@ -150,7 +150,7 @@ onMounted(() => store.loadConversations())
         </div>
         <div v-else-if="!store.items.length" class="py-12 text-center">
           <h2 class="text-lg font-semibold text-ink">Ask about your mail and tasks</h2>
-          <p class="mt-1 text-sm text-ink-2">For example: "Find emails with tasks and add them to my task list".</p>
+          <p class="mt-1 text-sm text-ink-2">For example: “Find emails with tasks and add them to my task list.”</p>
         </div>
         <template v-else>
         <template v-for="(item, index) in store.items" :key="index">
@@ -158,12 +158,12 @@ onMounted(() => store.loadConversations())
             {{ item.text }}
           </p>
           <p v-else-if="item.kind === 'assistant'" class="w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-paper px-4 py-2 text-sm text-ink [overflow-wrap:anywhere]">
-            {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" aria-label="Thinking" />
+            {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" role="img" aria-label="Thinking" />
           </p>
           <p v-else class="flex w-fit max-w-[85%] items-center gap-2 rounded-2xl bg-paper-3 px-4 py-2 text-sm text-ink-2">
             <Wrench class="size-4 shrink-0" aria-hidden="true" />
             {{ toolLabels[item.name] ?? item.name }}
-            <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" aria-label="Running" />
+            <LoaderCircle v-if="item.result === null && store.sending" class="size-4 animate-spin" role="img" aria-label="Running" />
           </p>
         </template>
         </template>
@@ -192,7 +192,7 @@ onMounted(() => store.loadConversations())
           rows="2"
           maxlength="4000"
           aria-label="Message"
-          placeholder="Message the assistant"
+          placeholder="Message the assistant…"
           class="min-w-0 flex-1 resize-none rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
           @keydown="onKeydown"
         />
@@ -203,13 +203,15 @@ onMounted(() => store.loadConversations())
       </form>
     </div>
 
-    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card bg-paper p-6 text-ink backdrop:bg-ink/40">
-      <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
-      <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
-      <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
-        <PillButton @click="confirmDelete">Delete</PillButton>
+    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="deleteDialog?.close()">
+      <div class="p-6">
+        <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
+        <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
+        <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
+        <div class="mt-4 flex justify-end gap-2">
+          <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
+          <PillButton @click="confirmDelete">Delete</PillButton>
+        </div>
       </div>
     </dialog>
   </section>
