@@ -36,4 +36,11 @@ export interface EmailFilters {
 export const CATEGORIES = ['Work', 'Personal', 'Finance', 'Newsletter', 'Promotion', 'Notification', 'Other']
 export const PRIORITIES = ['High', 'Medium', 'Low']
 
+export interface ClassifyBatchResult {
+  classified: number
+  failed: number
+  remaining: number
+  stopped_by_limit: boolean
+}
+
 export type ReplyStyle = 'formal' | 'neutral' | 'friendly'

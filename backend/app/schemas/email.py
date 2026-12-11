@@ -37,6 +37,13 @@ class SpamUpdate(BaseModel):
     is_spam: bool
 
 
+class ClassifyBatchResult(BaseModel):
+    classified: int
+    failed: int
+    remaining: int
+    stopped_by_limit: bool
+
+
 class SyncResult(BaseModel):
     created: int
 

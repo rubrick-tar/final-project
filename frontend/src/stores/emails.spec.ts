@@ -119,6 +119,18 @@ describe('emails store', () => {
     expect(store.selectedId).toBeNull()
   })
 
+  it('classifies in a batch and reloads the current page', async () => {
+    get.mockResolvedValue({ data: { items: [email('1')], total: 30, limit: 25, offset: 25 } })
+    const result = { classified: 20, failed: 0, remaining: 5, stopped_by_limit: false }
+    post.mockResolvedValue({ data: result })
+    const store = useEmailsStore()
+    await store.load(2)
+    get.mockClear()
+    expect(await store.classifyBatch()).toEqual(result)
+    expect(post).toHaveBeenCalledWith('/emails/classify-batch')
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 25 } })
+  })
+
   it('replaces the list with the requested page', async () => {
     get.mockResolvedValueOnce({ data: { items: [email('1')], total: 30, limit: 25, offset: 0 } })
     get.mockResolvedValueOnce({ data: { items: [email('2')], total: 30, limit: 25, offset: 25 } })

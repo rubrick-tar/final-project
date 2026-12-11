@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
-import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
+import type { ClassifyBatchResult, Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
 import type { TaskSuggestion } from '../types/task'
 
 export const PAGE_SIZE = 25
@@ -115,6 +115,12 @@ export const useEmailsStore = defineStore('emails', () => {
     update(id, { category: data.category, priority: data.priority })
   }
 
+  async function classifyBatch() {
+    const { data } = await api.post<ClassifyBatchResult>('/emails/classify-batch')
+    await load(page.value)
+    return data
+  }
+
   async function generateReply(id: string, style: ReplyStyle) {
     const { data } = await api.post<{ reply: string }>(`/emails/${id}/reply`, { style })
     return data.reply
@@ -151,6 +157,7 @@ export const useEmailsStore = defineStore('emails', () => {
     select,
     summarize,
     setSpam,
+    classifyBatch,
     classify,
     generateReply,
     extractTasks,

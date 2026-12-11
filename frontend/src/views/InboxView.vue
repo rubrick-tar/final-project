@@ -29,6 +29,7 @@ const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
 const confirmDialog = ref<HTMLDialogElement | null>(null)
+const classifyingAll = ref(false)
 
 interface Suggestion extends TaskSuggestion {
   added: boolean
@@ -51,6 +52,24 @@ async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<u
 
 function summarize(id: string) {
   run('summary', () => store.summarize(id))
+}
+
+async function classifyAll() {
+  classifyingAll.value = true
+  try {
+    const result = await store.classifyBatch()
+    const left = result.remaining ? ` ${result.remaining} left.` : ''
+    const failed = result.failed ? ` ${result.failed} could not be classified.` : ''
+    if (result.stopped_by_limit) {
+      toast.push(`The AI limit was reached after ${result.classified} emails.${left} Try again in a minute.`, 'error')
+    } else {
+      toast.push(`Classified ${result.classified} emails.${left}${failed}`)
+    }
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'Could not classify your mail.'), 'error')
+  } finally {
+    classifyingAll.value = false
+  }
 }
 
 function toggleSpam(id: string, isSpam: boolean) {
@@ -167,10 +186,16 @@ onBeforeUnmount(() => clearTimeout(timer))
   <section>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight text-ink">Inbox</h1>
-      <PillButton :loading="store.syncing" @click="sync">
-        <RefreshCw v-if="!store.syncing" class="size-4" aria-hidden="true" />
-        Sync Gmail
-      </PillButton>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :class="outlineButton" :disabled="classifyingAll || store.syncing" @click="classifyAll">
+          <LoaderCircle v-if="classifyingAll" class="size-4 animate-spin" aria-hidden="true" />
+          Classify unclassified
+        </button>
+        <PillButton :loading="store.syncing" @click="sync">
+          <RefreshCw v-if="!store.syncing" class="size-4" aria-hidden="true" />
+          Sync Gmail
+        </PillButton>
+      </div>
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-3">
