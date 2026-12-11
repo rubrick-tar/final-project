@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import Button from 'primevue/button'
+import Menu from 'primevue/menu'
 import {
   CalendarClock,
   ChartColumn,
@@ -8,7 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
-  Menu,
+  Menu as MenuIcon,
   Settings,
   Sparkles,
   X,
@@ -16,13 +18,13 @@ import {
 import { useAuthStore } from '../stores/auth'
 
 const navItems = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/inbox', label: 'Inbox', icon: Inbox },
-  { to: '/assistant', label: 'Assistant', icon: Sparkles },
-  { to: '/tasks', label: 'Tasks', icon: ListChecks },
-  { to: '/follow-ups', label: 'Follow-ups', icon: CalendarClock },
-  { to: '/analytics', label: 'Analytics', icon: ChartColumn },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/dashboard', label: 'Dashboard', glyph: LayoutDashboard },
+  { to: '/inbox', label: 'Inbox', glyph: Inbox },
+  { to: '/assistant', label: 'Assistant', glyph: Sparkles },
+  { to: '/tasks', label: 'Tasks', glyph: ListChecks },
+  { to: '/follow-ups', label: 'Follow-ups', glyph: CalendarClock },
+  { to: '/analytics', label: 'Analytics', glyph: ChartColumn },
+  { to: '/settings', label: 'Settings', glyph: Settings },
 ]
 
 const menuOpen = ref(false)
@@ -49,26 +51,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
       Skip to content
     </a>
     <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-rule bg-paper px-4">
-      <button
-        type="button"
-        class="grid size-9 place-items-center rounded-full text-ink hover:bg-paper-3 min-[60rem]:hidden"
+      <Button
+        class="min-[60rem]:hidden"
+        severity="secondary"
+        variant="text"
+        rounded
         aria-label="Toggle navigation"
         :aria-expanded="menuOpen"
         aria-controls="app-sidebar"
         @click="menuOpen = !menuOpen"
       >
-        <X v-if="menuOpen" class="size-5" aria-hidden="true" />
-        <Menu v-else class="size-5" aria-hidden="true" />
-      </button>
+        <template #icon>
+          <X v-if="menuOpen" class="size-5" aria-hidden="true" />
+          <MenuIcon v-else class="size-5" aria-hidden="true" />
+        </template>
+      </Button>
       <RouterLink to="/dashboard" class="text-base font-semibold tracking-tight text-ink">AI MailMate</RouterLink>
-      <button
-        type="button"
-        class="ml-auto inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-muted hover:bg-paper-3 hover:text-ink"
-        @click="signOut"
-      >
-        <LogOut class="size-4" aria-hidden="true" />
-        Sign out
-      </button>
+      <Button class="ml-auto" label="Sign out" severity="secondary" variant="text" @click="signOut">
+        <template #icon><LogOut class="size-4" aria-hidden="true" /></template>
+      </Button>
     </header>
 
     <div class="flex">
@@ -94,19 +95,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
           menuOpen ? '' : 'max-[60rem]:invisible max-[60rem]:-translate-x-full',
         ]"
       >
-        <nav aria-label="Main" class="flex flex-col gap-1">
-          <RouterLink
-            v-for="item in navItems"
-            :key="item.to"
-            :to="item.to"
-            class="flex h-9 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-paper-3 hover:text-ink"
-            active-class="bg-paper-3 text-ink"
-            @click="menuOpen = false"
-          >
-            <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
-            {{ item.label }}
-          </RouterLink>
-        </nav>
+        <Menu :model="navItems" aria-label="Main" class="w-full border-0 bg-transparent p-0">
+          <template #item="{ item }">
+            <RouterLink
+              :to="item.to"
+              class="flex h-9 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-paper-3 hover:text-ink"
+              active-class="bg-paper-3 text-ink"
+              @click="menuOpen = false"
+            >
+              <component :is="item.glyph" class="size-4 shrink-0" aria-hidden="true" />
+              {{ item.label }}
+            </RouterLink>
+          </template>
+        </Menu>
       </aside>
 
       <main id="main" tabindex="-1" class="min-w-0 flex-1 p-6 outline-none min-[60rem]:p-8">

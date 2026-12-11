@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import PillButton from '../components/PillButton.vue'
-import TextField from '../components/TextField.vue'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Password from 'primevue/password'
+import Skeleton from 'primevue/skeleton'
 import { isAxiosError } from 'axios'
 import { getErrorMessage } from '../services/errors'
 import { validatePassword } from '../services/validation'
@@ -138,44 +141,50 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="max-w-2xl">
+  <section class="mx-auto max-w-2xl">
     <h1 class="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
 
-    <div v-if="loading && !auth.user" class="mt-6 animate-pulse space-y-4 rounded-card bg-paper-2 p-6" aria-label="Loading profile">
-      <div class="h-4 w-24 rounded-full bg-paper-3" />
-      <div class="h-9 rounded-full bg-paper-3" />
-      <div class="h-4 w-24 rounded-full bg-paper-3" />
-      <div class="h-9 rounded-full bg-paper-3" />
+    <div v-if="loading && !auth.user" class="mt-6 space-y-4 rounded-card bg-paper-2 p-6" aria-label="Loading profile">
+      <Skeleton width="6rem" height="1rem" />
+      <Skeleton height="2.25rem" borderRadius="999px" />
+      <Skeleton width="6rem" height="1rem" />
+      <Skeleton height="2.25rem" borderRadius="999px" />
     </div>
 
     <div v-else-if="loadError && !auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
-      <p role="alert" class="text-sm text-error">{{ loadError }}</p>
-      <PillButton class="mt-4" :loading="loading" @click="load">Try again</PillButton>
+      <Message severity="error" size="small" variant="simple">{{ loadError }}</Message>
+      <Button class="mt-4" label="Try again" :loading="loading" @click="load" />
     </div>
 
     <section v-else-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Profile</h2>
       <form class="mt-5 space-y-4" @submit.prevent="saveProfile">
-        <TextField :model-value="auth.user.email" label="Email" type="email" disabled />
-        <TextField v-model="fullName" label="Full name" autocomplete="name" :disabled="saving" />
-        <p v-if="saveError" role="alert" class="text-sm text-error">{{ saveError }}</p>
-        <PillButton type="submit" :loading="saving">Save changes</PillButton>
+        <div class="flex flex-col gap-1">
+          <label for="settings-email" class="text-sm font-medium text-ink-2">Email</label>
+          <InputText id="settings-email" :model-value="auth.user.email" type="email" disabled fluid />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="settings-name" class="text-sm font-medium text-ink-2">Full name</label>
+          <InputText id="settings-name" v-model="fullName" autocomplete="name" :disabled="saving" fluid />
+        </div>
+        <Message v-if="saveError" severity="error" size="small" variant="simple">{{ saveError }}</Message>
+        <Button type="submit" label="Save changes" :loading="saving" />
       </form>
     </section>
 
     <section class="mt-6 rounded-card bg-paper-2 p-6">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-ink">Gmail</h2>
-        <PillButton :loading="connecting" @click="connectGmail">Connect Gmail</PillButton>
+        <Button label="Connect Gmail" class="w-36" :loading="connecting" @click="connectGmail" />
       </div>
 
-      <div v-if="gmailLoading && !gmail.accounts.length" class="mt-4 animate-pulse space-y-3" aria-label="Loading accounts">
-        <div class="h-4 w-2/3 rounded-full bg-paper-3" />
-        <div class="h-4 w-1/2 rounded-full bg-paper-3" />
+      <div v-if="gmailLoading && !gmail.accounts.length" class="mt-4 space-y-3" aria-label="Loading accounts">
+        <Skeleton width="66%" height="1rem" />
+        <Skeleton width="50%" height="1rem" />
       </div>
       <div v-else-if="gmailError" class="mt-4">
-        <p role="alert" class="text-sm text-error">{{ gmailError }}</p>
-        <PillButton class="mt-3" :loading="gmailLoading" @click="loadGmail">Try again</PillButton>
+        <Message severity="error" size="small" variant="simple">{{ gmailError }}</Message>
+        <Button class="mt-3" label="Try again" :loading="gmailLoading" @click="loadGmail" />
       </div>
       <p v-else-if="!gmail.accounts.length" class="mt-4 text-sm text-ink-2">
         No Gmail accounts connected yet. Connect one to sync your mail.
@@ -188,26 +197,22 @@ onMounted(() => {
         >
           <span class="min-w-0 truncate text-sm text-ink">{{ account.email_address }}</span>
           <span v-if="confirmingId === account.id" class="flex items-center gap-2">
-            <PillButton :loading="disconnectingId === account.id" @click="disconnectGmail(account.id)">
-              Confirm
-            </PillButton>
-            <button
-              type="button"
-              class="h-9 rounded-full px-4 text-sm font-medium text-muted hover:bg-paper-3 hover:text-ink"
+            <Button
+              label="Confirm"
+              class="w-36"
+              :loading="disconnectingId === account.id"
+              @click="disconnectGmail(account.id)"
+            />
+            <Button
+              label="Cancel"
+              class="w-36"
+              severity="secondary"
+              variant="outlined"
               :disabled="disconnectingId === account.id"
               @click="confirmingId = null"
-            >
-              Cancel
-            </button>
+            />
           </span>
-          <button
-            v-else
-            type="button"
-            class="h-9 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3"
-            @click="confirmingId = account.id"
-          >
-            Disconnect
-          </button>
+          <Button v-else label="Disconnect" class="w-36" severity="secondary" variant="outlined" @click="confirmingId = account.id" />
         </li>
       </ul>
     </section>
@@ -215,30 +220,38 @@ onMounted(() => {
     <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Change password</h2>
       <form class="mt-5 space-y-4" @submit.prevent="changePassword">
-        <TextField
-          v-model="currentPassword"
-          label="Current password"
-          type="password"
-          autocomplete="current-password"
-          required
-          :disabled="changing"
-        />
-        <div>
-          <TextField
+        <div class="flex flex-col gap-1">
+          <label for="settings-current-password" class="text-sm font-medium text-ink-2">Current password</label>
+          <Password
+            v-model="currentPassword"
+            input-id="settings-current-password"
+            autocomplete="current-password"
+            required
+            :disabled="changing"
+            :feedback="false"
+            toggle-mask
+            fluid
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="settings-new-password" class="text-sm font-medium text-ink-2">New password</label>
+          <Password
             v-model="newPassword"
-            label="New password"
-            type="password"
+            input-id="settings-new-password"
             autocomplete="new-password"
             required
             :disabled="changing"
+            :feedback="false"
+            toggle-mask
+            fluid
           />
-          <p class="mt-1 text-xs text-muted">
+          <small class="text-xs text-muted">
             At least 12 characters with an uppercase letter, a lowercase letter and a digit.
-          </p>
+          </small>
         </div>
         <p class="text-xs text-muted">Changing your password signs you out on all devices.</p>
-        <p v-if="passwordError" role="alert" class="text-sm text-error">{{ passwordError }}</p>
-        <PillButton type="submit" :loading="changing">Change password</PillButton>
+        <Message v-if="passwordError" severity="error" size="small" variant="simple">{{ passwordError }}</Message>
+        <Button type="submit" label="Change password" :loading="changing" />
       </form>
     </section>
   </section>

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { api, setAuthFailureHandler } from '../services/api'
 import { tokenStorage } from '../services/tokenStorage'
 import { useAuthStore } from './auth'
-import { useToastStore } from './toast'
+import ToastEventBus from 'primevue/toasteventbus'
 
 vi.mock('../services/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
@@ -196,11 +196,12 @@ describe('auth store', () => {
     const auth = useAuthStore()
     auth.user = user
 
+    const emit = vi.spyOn(ToastEventBus, 'emit')
     const handler = vi.mocked(setAuthFailureHandler).mock.calls[0][0]
     handler()
 
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.user).toBeNull()
-    expect(useToastStore().toasts[0]).toMatchObject({ kind: 'error' })
+    expect(emit).toHaveBeenCalledWith('add', expect.objectContaining({ severity: 'error' }))
   })
 })

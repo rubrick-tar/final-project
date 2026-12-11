@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { LoaderCircle, Plus, Send, Trash2, Wrench } from '@lucide/vue'
-import PillButton from '../components/PillButton.vue'
+import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
+import Message from 'primevue/message'
+import Skeleton from 'primevue/skeleton'
+import Textarea from 'primevue/textarea'
 import { getErrorMessage } from '../services/errors'
 import { plainText } from '../services/text'
 import { useAssistantStore } from '../stores/assistant'
@@ -13,11 +17,8 @@ const toast = useToastStore()
 const draft = ref('')
 const thread = ref<HTMLElement | null>(null)
 const resolving = ref('')
-const deleteDialog = ref<HTMLDialogElement | null>(null)
+const deleteVisible = ref(false)
 const deleteTarget = ref<Conversation | null>(null)
-
-const outlineButton =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3 disabled:opacity-50'
 
 const toolLabels: Record<string, string> = {
   search_emails: 'Searched emails',
@@ -70,12 +71,12 @@ async function resolve(approval: Approval, action: 'approve' | 'reject') {
 
 function askDelete(conversation: Conversation) {
   deleteTarget.value = conversation
-  deleteDialog.value?.showModal()
+  deleteVisible.value = true
 }
 
 async function confirmDelete() {
   const conversation = deleteTarget.value
-  deleteDialog.value?.close()
+  deleteVisible.value = false
   if (!conversation) return
   try {
     await store.remove(conversation.id)
@@ -101,53 +102,52 @@ onMounted(() => store.loadConversations())
     <aside class="min-w-0 min-[60rem]:overflow-y-auto">
       <div class="flex items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-ink">Assistant</h1>
-        <button type="button" :class="outlineButton" :disabled="store.sending" @click="store.newChat()">
-          <Plus class="size-4" aria-hidden="true" />
-          New
-        </button>
+        <Button label="New" severity="secondary" variant="outlined" :disabled="store.sending" @click="store.newChat()">
+          <template #icon><Plus class="size-4" aria-hidden="true" /></template>
+        </Button>
       </div>
 
-      <div v-if="store.conversationsLoading && !store.conversations.length" class="mt-4 animate-pulse space-y-3" aria-label="Loading conversations">
-        <div v-for="n in 4" :key="n" class="h-4 rounded-full bg-paper-3" />
+      <div v-if="store.conversationsLoading && !store.conversations.length" class="mt-4 space-y-3" aria-label="Loading conversations">
+        <Skeleton v-for="n in 4" :key="n" height="1rem" />
       </div>
       <div v-else-if="store.conversationsError && !store.conversations.length" class="mt-4 text-sm">
-        <p role="alert" class="text-error">{{ store.conversationsError }}</p>
-        <button type="button" class="mt-2 font-semibold text-accent-deep underline" @click="store.loadConversations()">Try again</button>
+        <Message severity="error" size="small" variant="simple">{{ store.conversationsError }}</Message>
+        <Button class="mt-2" label="Try again" severity="secondary" variant="text" @click="store.loadConversations()" />
       </div>
       <p v-else-if="!store.conversations.length" class="mt-4 text-sm text-muted">No conversations yet.</p>
       <ul v-else class="mt-4" aria-label="Conversations">
         <li v-for="conversation in store.conversations" :key="conversation.id" class="flex items-center gap-1">
-          <button
-            type="button"
-            class="block min-w-0 flex-1 truncate rounded-full px-3 py-2 text-left text-sm hover:bg-paper-3"
-            :class="conversation.id === store.activeId ? 'bg-paper-3 font-semibold text-ink' : 'text-ink-2'"
+          <Button
+            :label="conversation.title || 'Untitled'"
+            :severity="conversation.id === store.activeId ? undefined : 'secondary'"
+            :variant="conversation.id === store.activeId ? 'outlined' : 'text'"
+            class="min-w-0 flex-1 justify-start"
             :disabled="store.sending"
             @click="store.open(conversation.id)"
-          >
-            {{ conversation.title || 'Untitled' }}
-          </button>
-          <button
-            type="button"
-            class="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-paper-3 hover:text-error disabled:opacity-50"
+          />
+          <Button
+            severity="secondary"
+            variant="text"
+            rounded
             :aria-label="`Delete conversation ${conversation.title || 'Untitled'}`"
             :disabled="store.sending"
             @click="askDelete(conversation)"
           >
-            <Trash2 class="size-4" aria-hidden="true" />
-          </button>
+            <template #icon><Trash2 class="size-4" aria-hidden="true" /></template>
+          </Button>
         </li>
       </ul>
     </aside>
 
     <div class="flex min-h-[70vh] min-w-0 min-[60rem]:min-h-0 flex-col rounded-card bg-paper-2 p-4">
       <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite" :aria-busy="store.sending">
-        <div v-if="store.messagesLoading" class="animate-pulse space-y-3" aria-label="Loading messages">
-          <div class="ml-auto h-10 w-1/2 rounded-2xl bg-paper-3" />
-          <div class="h-16 w-3/4 rounded-2xl bg-paper-3" />
+        <div v-if="store.messagesLoading" class="space-y-3" aria-label="Loading messages">
+          <Skeleton class="ml-auto" width="50%" height="2.5rem" borderRadius="16px" />
+          <Skeleton width="75%" height="4rem" borderRadius="16px" />
         </div>
         <div v-else-if="store.messagesError" class="p-4">
-          <p role="alert" class="text-sm text-error">{{ store.messagesError }}</p>
-          <PillButton class="mt-3" @click="store.activeId && store.open(store.activeId)">Try again</PillButton>
+          <Message severity="error" size="small" variant="simple">{{ store.messagesError }}</Message>
+          <Button class="mt-3" label="Try again" @click="store.activeId && store.open(store.activeId)" />
         </div>
         <div v-else-if="!store.items.length" class="py-12 text-center">
           <h2 class="text-lg font-semibold text-ink">Ask about your mail and tasks</h2>
@@ -181,39 +181,36 @@ onMounted(() => store.loadConversations())
           <li v-for="(title, index) in approvalTasks(approval)" :key="index" class="[overflow-wrap:anywhere]">{{ title }}</li>
         </ul>
         <div class="mt-3 flex justify-end gap-2">
-          <button type="button" :class="outlineButton" :disabled="!!resolving" @click="resolve(approval, 'reject')">Reject</button>
-          <PillButton :loading="resolving === approval.id" :disabled="!!resolving" @click="resolve(approval, 'approve')">Approve</PillButton>
+          <Button label="Reject" severity="secondary" variant="outlined" :disabled="!!resolving" @click="resolve(approval, 'reject')" />
+          <Button label="Approve" :loading="resolving === approval.id" :disabled="!!resolving" @click="resolve(approval, 'approve')" />
         </div>
       </div>
 
-      <p v-if="store.sendError" role="alert" class="mt-3 text-sm text-error">{{ store.sendError }}</p>
+      <Message v-if="store.sendError" severity="error" size="small" variant="simple" class="mt-3">{{ store.sendError }}</Message>
       <form class="mt-3 flex items-end gap-2" @submit.prevent="send">
-        <textarea
+        <Textarea
           v-model="draft"
           rows="2"
           maxlength="4000"
           aria-label="Message"
           placeholder="Message the assistant…"
-          class="min-w-0 flex-1 resize-none rounded-2xl bg-paper p-3 text-sm text-ink outline-1 -outline-offset-1 outline-rule-2 placeholder:text-muted"
+          auto-resize
+          class="min-w-0 flex-1 resize-none"
           @keydown="onKeydown"
         />
-        <PillButton type="submit" :loading="store.sending" :disabled="!draft.trim()">
-          <Send class="size-4" aria-hidden="true" />
-          Send
-        </PillButton>
+        <Button type="submit" label="Send" :loading="store.sending" :disabled="!draft.trim()">
+          <template #icon><Send class="size-4" aria-hidden="true" /></template>
+        </Button>
       </form>
     </div>
 
-    <dialog ref="deleteDialog" aria-labelledby="delete-chat-title" class="m-auto w-full max-w-md rounded-card overscroll-contain bg-paper p-0 text-ink backdrop:bg-ink/40" @click.self="deleteDialog?.close()">
-      <div class="p-6">
-        <h2 id="delete-chat-title" class="text-lg font-semibold">Delete this conversation?</h2>
-        <p class="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
-        <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
-        <div class="mt-4 flex justify-end gap-2">
-          <button type="button" :class="outlineButton" @click="deleteDialog?.close()">Cancel</button>
-          <PillButton @click="confirmDelete">Delete</PillButton>
-        </div>
+    <Dialog v-model:visible="deleteVisible" modal header="Delete this conversation?" :style="{ width: '28rem' }" dismissable-mask>
+      <p class="text-sm text-ink-2 [overflow-wrap:anywhere]">{{ deleteTarget?.title || 'Untitled' }}</p>
+      <p class="mt-2 text-sm text-muted">Its messages and pending approvals will be removed.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <Button label="Cancel" severity="secondary" variant="outlined" @click="deleteVisible = false" />
+        <Button label="Delete" @click="confirmDelete" />
       </div>
-    </dialog>
+    </Dialog>
   </section>
 </template>
