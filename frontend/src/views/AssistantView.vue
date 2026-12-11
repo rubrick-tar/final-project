@@ -3,6 +3,7 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import { LoaderCircle, Plus, Send, Trash2, Wrench } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
 import { getErrorMessage } from '../services/errors'
+import { plainText } from '../services/text'
 import { useAssistantStore } from '../stores/assistant'
 import { useToastStore } from '../stores/toast'
 import type { Approval, Conversation } from '../types/assistant'
@@ -158,7 +159,7 @@ onMounted(() => store.loadConversations())
             {{ item.text }}
           </p>
           <p v-else-if="item.kind === 'assistant'" class="w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-paper px-4 py-2 text-sm text-ink [overflow-wrap:anywhere]">
-            {{ item.text }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" role="img" aria-label="Thinking" />
+            {{ plainText(item.text) }}<LoaderCircle v-if="!item.text && store.sending" class="size-4 animate-spin" role="img" aria-label="Thinking" />
           </p>
           <p v-else class="flex w-fit max-w-[85%] items-center gap-2 rounded-2xl bg-paper-3 px-4 py-2 text-sm text-ink-2">
             <Wrench class="size-4 shrink-0" aria-hidden="true" />
