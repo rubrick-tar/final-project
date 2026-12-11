@@ -30,7 +30,7 @@ async function submit() {
       password: password.value,
       full_name: fullName.value.trim() || null,
     })
-    toast.push('Account created. Welcome to AI MailMate.')
+    toast.push('Account created. Welcome to WarrantyDesk.')
     await router.replace('/dashboard')
   } catch (e) {
     error.value = getErrorMessage(e)

@@ -8,7 +8,7 @@ const muted = 'oklch(46% 0.05 300)'
 const rule = 'oklch(84% 0.04 300)'
 const rule2 = 'oklch(70% 0.08 295)'
 
-export const MailMatePreset = definePreset(Aura, {
+export const WarrantyDeskPreset = definePreset(Aura, {
   primitive: {
     borderRadius: { none: '0', xs: '4px', sm: '8px', md: '12px', lg: '16px', xl: '24px' },
   },
