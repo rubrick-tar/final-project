@@ -46,3 +46,32 @@ async def test_expensive_endpoints_are_limited_per_user(client, monkeypatch):
     assert statuses[-1] == 429
     assert 429 not in statuses[:2]
 
+
+
+async def auth_headers(client, email="fuzz@example.com"):
+    await client.post("/api/auth/register", json={"email": email, "password": "Passw0rdPassw0rd"})
+    login = await client.post("/api/auth/login", json={"email": email, "password": "Passw0rdPassw0rd"})
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+@pytest.mark.parametrize("path", ["/api/tasks", "/api/emails"])
+async def test_huge_offset_is_rejected(client, path):
+    response = await client.get(path, params={"offset": 10**20}, headers=await auth_headers(client))
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"title": "a\u0000b"}, {"title": "x", "due_date": "0001-01-01T00:00:00+14:00"}],
+)
+async def test_values_postgres_cannot_store_are_rejected_not_500(client, body):
+    response = await client.post("/api/tasks", json=body, headers=await auth_headers(client))
+
+    assert response.status_code == 422
+
+
+async def test_nul_byte_in_filter_is_rejected_not_500(client):
+    response = await client.get("/api/emails", params={"sender": "a\u0000b"}, headers=await auth_headers(client))
+
+    assert response.status_code == 422

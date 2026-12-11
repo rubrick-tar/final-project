@@ -92,7 +92,7 @@ async def list_emails(
     received_from: date | None = None,
     received_to: date | None = None,
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
