@@ -20,7 +20,7 @@ async def owned_email(ctx: RunContext[AgentDeps], email_id: str) -> Email | None
         key = uuid.UUID(email_id)
     except ValueError:
         return None
-    return await ctx.deps.db.scalar(select(Email).where(Email.id == key, Email.user_id == ctx.deps.user_id))
+    return await ctx.deps.db.scalar(select(Email).where(Email.id == key, Email.user_id == ctx.deps.user_id, Email.is_spam.is_(False)))
 
 
 async def search_emails(ctx: RunContext[AgentDeps], query: str = "", limit: int = 10) -> list[dict]:
@@ -30,7 +30,7 @@ async def search_emails(ctx: RunContext[AgentDeps], query: str = "", limit: int 
         query: Words to look for. Leave empty to list the latest emails.
         limit: How many emails to return, from 1 to 20.
     """
-    statement = select(Email).where(Email.user_id == ctx.deps.user_id)
+    statement = select(Email).where(Email.user_id == ctx.deps.user_id, Email.is_spam.is_(False))
     query = query.strip()[:200]
     if query:
         statement = statement.where(

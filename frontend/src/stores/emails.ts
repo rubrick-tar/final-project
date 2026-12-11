@@ -12,6 +12,7 @@ const emptyFilters = (): EmailFilters => ({
   q: '',
   unreadOnly: false,
   attachmentsOnly: false,
+  spamOnly: false,
   sender: '',
   category: '',
   priority: '',
@@ -39,6 +40,7 @@ export const useEmailsStore = defineStore('emails', () => {
     if (f.q.trim()) p.q = f.q.trim()
     if (f.unreadOnly) p.is_read = false
     if (f.attachmentsOnly) p.has_attachments = true
+    if (f.spamOnly) p.spam = 'only'
     if (f.sender.trim()) p.sender = f.sender.trim()
     if (f.category) p.category = f.category
     if (f.priority) p.priority = f.priority

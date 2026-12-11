@@ -37,7 +37,7 @@ class GmailProvider:
         return await self._request("GET", path, params=params)
 
     async def list_message_ids(self, limit: int, page_token: str | None = None) -> tuple[list[str], str | None]:
-        params: dict[str, str | int] = {"maxResults": limit}
+        params: dict[str, str | int] = {"maxResults": limit, "includeSpamTrash": "true"}
         if page_token:
             params["pageToken"] = page_token
         data = await self._get("/messages", params)
@@ -46,6 +46,7 @@ class GmailProvider:
     async def get_message_meta(self, message_id: str) -> MessageMeta:
         data = await self._get(f"/messages/{message_id}", {"format": "full", "fields": META_FIELDS})
         payload = data.get("payload", {})
+        labels = data.get("labelIds", [])
         headers = {header["name"].lower(): header["value"] for header in payload.get("headers", [])}
         return MessageMeta(
             provider_message_id=data["id"],
@@ -55,7 +56,9 @@ class GmailProvider:
             snippet=(data.get("snippet") or None) and data["snippet"][:MAX_SNIPPET],
             received_at=datetime.fromtimestamp(int(data["internalDate"]) / 1000, tz=timezone.utc),
             has_attachments=any(part.get("filename") for part in payload.get("parts", [])),
-            is_read="UNREAD" not in data.get("labelIds", []),
+            is_read="UNREAD" not in labels,
+            is_spam="SPAM" in labels,
+            is_trash="TRASH" in labels,
         )
 
     async def reply_recipient(self, message_id: str, own_address: str) -> str:

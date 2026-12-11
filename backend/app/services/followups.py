@@ -31,7 +31,7 @@ async def _pending(db: AsyncSession, user_id: uuid.UUID, now: datetime) -> dict[
     result = await db.execute(
         select(Email, EmailCategory.category)
         .outerjoin(EmailCategory, EmailCategory.email_id == Email.id)
-        .where(Email.user_id == user_id, Email.received_at >= now - timedelta(days=WINDOW_DAYS))
+        .where(Email.user_id == user_id, Email.is_spam.is_(False), Email.received_at >= now - timedelta(days=WINDOW_DAYS))
         .order_by(Email.received_at.desc())
         .limit(MAX_SCANNED)
     )

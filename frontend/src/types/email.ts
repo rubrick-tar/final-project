@@ -8,6 +8,7 @@ export interface Email {
   received_at: string
   has_attachments: boolean
   is_read: boolean
+  is_spam: boolean
   summary: string | null
   category: string | null
   priority: 'High' | 'Medium' | 'Low' | null
@@ -24,6 +25,7 @@ export interface EmailFilters {
   q: string
   unreadOnly: boolean
   attachmentsOnly: boolean
+  spamOnly: boolean
   sender: string
   category: string
   priority: string

@@ -20,6 +20,7 @@ class EmailRead(BaseModel):
     received_at: datetime
     has_attachments: bool
     is_read: bool
+    is_spam: bool
     summary: str | None
     category: str | None = None
     priority: str | None = None

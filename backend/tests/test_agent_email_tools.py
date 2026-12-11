@@ -120,3 +120,21 @@ async def test_save_draft_rejects_empty_body(client, session_maker, script):
     assert "characters" in result
     async with session_maker() as db:
         assert (await db.execute(select(ActionApproval))).first() is None
+
+
+async def mark_spam(session_maker, email_id):
+    async with session_maker() as db:
+        (await db.get(Email, email_id)).is_spam = True
+        await db.commit()
+
+
+async def test_agent_does_not_see_spam(client, session_maker, script):
+    user_id, headers = await login(client)
+    normal = await add_email(session_maker, user_id, "m1", received_day=1)
+    junk = await add_email(session_maker, user_id, "m2", received_day=2)
+    await mark_spam(session_maker, junk)
+
+    assert [item["id"] for item in await run(client, headers, script, "search_emails")] == [str(normal)]
+    for tool in ("get_email_details", "summarize_email", "generate_reply", "extract_tasks"):
+        assert await run(client, headers, script, tool, email_id=str(junk)) == "Email not found."
+    assert script.llm.calls == 0

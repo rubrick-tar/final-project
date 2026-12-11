@@ -136,3 +136,15 @@ async def test_endpoint_lists_and_resolves_own_followups_only(client, session_ma
 async def test_followups_require_auth(client):
     assert (await client.get("/api/follow-ups")).status_code == 401
     assert (await client.post(f"/api/follow-ups/{uuid4()}/resolve")).status_code == 401
+
+
+async def test_spam_never_becomes_followup(client, session_maker):
+    user_id, _ = await login(client)
+    account = await add_account(session_maker, user_id)
+    junk = await add_email(session_maker, account, "m1", thread="t1")
+    normal = await add_email(session_maker, account, "m2", thread="t2")
+    async with session_maker() as session:
+        (await session.get(Email, junk)).is_spam = True
+        await session.commit()
+
+    assert set(await pending(session_maker, user_id)) == {normal}

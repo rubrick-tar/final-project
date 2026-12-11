@@ -22,6 +22,7 @@ function email(id: string) {
     received_at: '2026-01-01T10:00:00Z',
     has_attachments: false,
     is_read: false,
+    is_spam: false,
     summary: null,
     category: null,
     priority: null,
@@ -76,6 +77,15 @@ describe('emails store', () => {
         received_to: '2026-03-12',
       },
     })
+  })
+
+  it('asks only for spam when the spam filter is on', async () => {
+    get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
+    const store = useEmailsStore()
+    store.filters.spamOnly = true
+    await store.load()
+    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 0, spam: 'only' } })
+    expect(store.hasFilters).toBe(true)
   })
 
   it('ignores invalid dates', async () => {

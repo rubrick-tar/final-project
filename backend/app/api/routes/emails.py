@@ -85,6 +85,7 @@ async def list_emails(
     is_read: bool | None = None,
     has_attachments: bool | None = None,
     account_id: UUID | None = None,
+    spam: Literal["only"] | None = None,
     sender: str | None = Query(None, max_length=200),
     category: Category | Literal["unclassified"] | None = None,
     priority: Priority | None = None,
@@ -95,7 +96,7 @@ async def list_emails(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    conditions = [Email.user_id == current_user.id]
+    conditions = [Email.user_id == current_user.id, Email.is_spam.is_(spam == "only")]
     if q:
         conditions.append(
             or_(
@@ -238,6 +239,8 @@ async def send_reply(
 
 
 async def reply_via_provider(db: AsyncSession, email: Email, text: str, send: bool) -> str:
+    if email.is_spam:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cannot reply to a spam email")
     account = await db.get(ConnectedAccount, email.connected_account_id)
     try:
         provider = await get_provider(db, account)

@@ -186,6 +186,10 @@ onBeforeUnmount(() => clearTimeout(timer))
         <input v-model="store.filters.attachmentsOnly" type="checkbox" class="size-4 accent-accent" />
         Attachments
       </label>
+      <label class="inline-flex items-center gap-2 text-sm text-ink-2">
+        <input v-model="store.filters.spamOnly" type="checkbox" class="size-4 accent-accent" />
+        Spam only
+      </label>
     </div>
 
     <div class="mt-3 flex flex-wrap items-end gap-3">
@@ -271,6 +275,7 @@ onBeforeUnmount(() => clearTimeout(timer))
                 <span class="min-w-0 truncate text-ink" :class="email.is_read ? '' : 'font-semibold'">
                   {{ email.subject || '(no subject)' }}
                 </span>
+                <span v-if="email.is_spam" class="shrink-0 rounded-full bg-paper-3 px-2 text-xs font-semibold text-error">Spam</span>
                 <span
                   v-if="email.category"
                   class="shrink-0 rounded-full px-2 text-xs font-semibold"
@@ -345,8 +350,8 @@ onBeforeUnmount(() => clearTimeout(timer))
             <LoaderCircle v-if="busy === 'classify'" class="size-4 animate-spin" aria-hidden="true" />
             {{ store.selected.category ? 'Reclassify' : 'Classify' }}
           </button>
-          <button type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
-          <button type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
+          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="replyOpen = true">Reply</button>
+          <button v-if="!store.selected.is_spam" type="button" :class="outlineButton" :disabled="!!busy" @click="extractTasks(store.selected.id)">
             <LoaderCircle v-if="busy === 'tasks'" class="size-4 animate-spin" aria-hidden="true" />
             Create Task
           </button>
@@ -375,7 +380,11 @@ onBeforeUnmount(() => clearTimeout(timer))
           </ul>
         </div>
 
-        <form v-if="replyOpen" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
+        <p v-if="store.selected.is_spam" class="rounded-card bg-paper-2 p-4 text-sm text-ink-2">
+          Gmail marked this message as spam. Replying and creating tasks are turned off, and the assistant does not see it.
+        </p>
+
+        <form v-if="replyOpen && !store.selected.is_spam" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="text-base font-semibold text-ink">Reply</h3>
             <div class="flex items-center gap-2">

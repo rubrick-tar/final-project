@@ -1,13 +1,18 @@
 from datetime import datetime, timedelta, timezone
+import json
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 
 from app.api.routes import emails as emails_route
 from app.core.encryption import encrypt_token
 from app.models import ConnectedAccount, Email, EmailCategory
+from app.services import gmail_provider
 from app.services.email_sync import sync_emails
+from app.services.gmail_provider import GmailProvider
 from app.services.mail_provider import MailProviderError, MessageMeta
 
 USER = {"email": "me@example.com", "password": "LongEnough123", "full_name": "Me User"}
@@ -365,3 +370,82 @@ async def test_category_filter_does_not_leak_other_users(client, session_maker):
 
     assert await subjects(client, headers, category="Work") == (["mine"], 1)
     assert await subjects(client, headers, category="unclassified") == ([], 0)
+
+
+async def test_sync_keeps_spam_flag_and_skips_trash(client, session_maker):
+    user_id, _ = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    provider = FakeProvider()
+    provider.messages = [
+        MessageMeta("inbox", "t1", "a@example.com", "Inbox", "s", NOW, False, True),
+        MessageMeta("spam", "t2", "b@example.com", "Spam", "s", NOW, False, True, is_spam=True),
+        MessageMeta("trash", "t3", "c@example.com", "Trash", "s", NOW, False, True, is_trash=True),
+    ]
+
+    async with session_maker() as session:
+        created = await sync_emails(session, account, provider)
+
+    assert created == 2
+    async with session_maker() as session:
+        rows = {e.provider_message_id: e.is_spam for e in (await session.execute(select(Email))).scalars()}
+    assert rows == {"inbox": False, "spam": True}
+
+
+async def test_list_hides_spam_by_default_and_shows_it_on_request(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    account = await add_account(session_maker, user_id)
+    await add_email(session_maker, account, "a", subject="normal")
+    await add_email(session_maker, account, "b", subject="junk", is_spam=True)
+
+    assert await subjects(client, headers) == (["normal"], 1)
+    assert await subjects(client, headers, spam="only") == (["junk"], 1)
+    assert (await client.get("/api/emails", params={"spam": "all"}, headers=headers)).status_code == 422
+
+
+async def test_spam_filter_is_isolated_between_users(client, session_maker):
+    user_id, headers = await register_and_login(client)
+    other_id, _ = await register_and_login(client, OTHER)
+    await add_email(session_maker, await add_account(session_maker, user_id), "a", subject="mine", is_spam=True)
+    await add_email(
+        session_maker, await add_account(session_maker, other_id, "o@gmail.com"), "b", subject="theirs", is_spam=True
+    )
+
+    assert await subjects(client, headers, spam="only") == (["mine"], 1)
+
+
+def mock_gmail(monkeypatch, handler):
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gmail_provider,
+        "httpx",
+        SimpleNamespace(
+            AsyncClient=lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+            HTTPError=httpx.HTTPError,
+        ),
+    )
+
+
+async def test_gmail_provider_lists_spam_and_trash(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"messages": [{"id": "m1"}]})
+
+    mock_gmail(monkeypatch, handler)
+
+    assert await GmailProvider("token").list_message_ids(5) == (["m1"], None)
+    assert requests[0].url.params["includeSpamTrash"] == "true"
+
+
+@pytest.mark.parametrize(
+    "labels, spam, trash",
+    [(["INBOX", "UNREAD"], False, False), (["SPAM"], True, False), (["TRASH", "UNREAD"], False, True)],
+)
+async def test_gmail_provider_reads_spam_and_trash_labels(monkeypatch, labels, spam, trash):
+    body = {"id": "m1", "threadId": "t1", "labelIds": labels, "internalDate": "1767225600000", "payload": {"headers": []}}
+    mock_gmail(monkeypatch, lambda request: httpx.Response(200, json=body))
+
+    meta = await GmailProvider("token").get_message_meta("m1")
+
+    assert (meta.is_spam, meta.is_trash) == (spam, trash)
