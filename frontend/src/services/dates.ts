@@ -13,6 +13,10 @@ export function isOverdue(task: Task) {
   return task.status !== 'done' && day !== '' && day < localDay(new Date())
 }
 
+export function isPastDay(day: string) {
+  return day < localDay(new Date())
+}
+
 export function formatDay(day: string) {
   return new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }

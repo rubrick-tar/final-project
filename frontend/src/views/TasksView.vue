@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Mail, Pencil, Plus, Trash2 } from '@lucide/vue'
 import PillButton from '../components/PillButton.vue'
-import { dayOf, formatDay, fromInputDay, isOverdue, toInputDay } from '../services/dates'
+import { dayOf, formatDay, fromInputDay, isOverdue, isPastDay, toInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { useEmailsStore } from '../stores/emails'
 import { useTasksStore } from '../stores/tasks'
@@ -25,6 +25,7 @@ const priorityFilter = ref<TaskPriority | ''>('')
 const dragOver = ref<TaskStatus | null>(null)
 
 const form = reactive({ id: '', title: '', description: '', priority: 'medium' as TaskPriority, due: '' })
+const savedDue = ref('')
 const saving = ref(false)
 const formError = ref('')
 const editDialog = ref<HTMLDialogElement | null>(null)
@@ -45,6 +46,7 @@ function openForm(task?: Task) {
   form.description = task?.description ?? ''
   form.priority = task?.priority ?? 'medium'
   form.due = task ? toInputDay(dayOf(task)) : ''
+  savedDue.value = form.due
   formError.value = ''
   editDialog.value?.showModal()
 }
@@ -58,6 +60,10 @@ async function save() {
   const due = form.due.trim() ? fromInputDay(form.due) : null
   if (form.due.trim() && !due) {
     formError.value = 'Write the due date as DD.MM.YYYY.'
+    return
+  }
+  if (due && form.due.trim() !== savedDue.value && isPastDay(due)) {
+    formError.value = "Due date can't be in the past."
     return
   }
   const input = {
