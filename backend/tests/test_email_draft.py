@@ -248,3 +248,47 @@ async def test_cannot_reply_to_spam(client, session_maker, provider, action):
 
     assert response.status_code == 409
     assert provider.calls == [] and provider.sent == []
+
+
+async def test_draft_uses_custom_subject(client, session_maker, provider):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    response = await client.post(
+        f"/api/emails/{email_id}/draft", headers=headers, json={"body": "Sure.", "subject": "  Quarterly numbers  "}
+    )
+
+    assert response.status_code == 201
+    assert provider.calls == [("boss@example.com", "Quarterly numbers", "Sure.", None)]
+
+
+async def test_send_uses_custom_subject(client, session_maker, provider):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    response = await client.post(
+        f"/api/emails/{email_id}/send", headers=headers, json={"body": "Done", "subject": "New topic", "confirm": True}
+    )
+
+    assert response.status_code == 200
+    assert provider.sent == [("boss@example.com", "New topic", "Done", None)]
+
+
+@pytest.mark.parametrize("subject", ["", "   ", "x" * 256])
+async def test_invalid_subject_is_rejected(client, session_maker, provider, subject):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    response = await client.post(f"/api/emails/{email_id}/draft", headers=headers, json={"body": "Hi", "subject": subject})
+
+    assert response.status_code == 422
+    assert provider.calls == []
+
+
+async def test_missing_subject_falls_back_to_reply_subject(client, session_maker, provider):
+    user_id, headers = await login(client)
+    email_id = await add_email(session_maker, user_id)
+
+    await client.post(f"/api/emails/{email_id}/send", headers=headers, json={"body": "Done", "confirm": True})
+
+    assert provider.sent[0][1] == "Re: Report"

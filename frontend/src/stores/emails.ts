@@ -131,12 +131,12 @@ export const useEmailsStore = defineStore('emails', () => {
     return data.suggestions
   }
 
-  async function saveDraft(id: string, body: string) {
-    await api.post(`/emails/${id}/draft`, { body })
+  async function saveDraft(id: string, body: string, subject: string) {
+    await api.post(`/emails/${id}/draft`, { body, subject })
   }
 
-  async function sendReply(id: string, body: string) {
-    await api.post(`/emails/${id}/send`, { body, confirm: true })
+  async function sendReply(id: string, body: string, subject: string) {
+    await api.post(`/emails/${id}/send`, { body, subject, confirm: true })
   }
 
   return {
