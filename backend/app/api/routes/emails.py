@@ -251,7 +251,7 @@ async def create_draft(
     db: AsyncSession = Depends(get_db),
 ):
     email = await get_owned_email(db, email_id, current_user)
-    return DraftRead(draft_id=await reply_via_provider(db, email, body.body, send=False))
+    return DraftRead(draft_id=await reply_via_provider(db, email, body.body, send=False, subject=body.subject))
 
 
 @router.post("/{email_id}/send", response_model=SendRead)
@@ -262,10 +262,12 @@ async def send_reply(
     db: AsyncSession = Depends(get_db),
 ):
     email = await get_owned_email(db, email_id, current_user)
-    return SendRead(message_id=await reply_via_provider(db, email, body.body, send=True))
+    return SendRead(message_id=await reply_via_provider(db, email, body.body, send=True, subject=body.subject))
 
 
-async def reply_via_provider(db: AsyncSession, email: Email, text: str, send: bool) -> str:
+async def reply_via_provider(
+    db: AsyncSession, email: Email, text: str, send: bool, subject: str | None = None
+) -> str:
     if email.is_spam:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cannot reply to a spam email")
     account = await db.get(ConnectedAccount, email.connected_account_id)
@@ -273,6 +275,6 @@ async def reply_via_provider(db: AsyncSession, email: Email, text: str, send: bo
         provider = await get_provider(db, account)
         recipient = await provider.reply_recipient(email.provider_message_id, account.email_address)
         action = provider.send_message if send else provider.create_draft
-        return await action(recipient or email.sender, reply_subject(email.subject), text, email.thread_id)
+        return await action(recipient or email.sender, subject or reply_subject(email.subject), text, email.thread_id)
     except (gmail_service.GmailOAuthError, MailProviderError) as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Mail provider request failed") from error

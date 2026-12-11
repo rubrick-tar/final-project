@@ -131,6 +131,15 @@ describe('emails store', () => {
     expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 25 } })
   })
 
+  it('sends the edited subject with drafts and replies', async () => {
+    post.mockResolvedValue({ data: {} })
+    const store = useEmailsStore()
+    await store.saveDraft('1', 'Hi', 'New topic')
+    await store.sendReply('1', 'Hi', 'New topic')
+    expect(post).toHaveBeenNthCalledWith(1, '/emails/1/draft', { body: 'Hi', subject: 'New topic' })
+    expect(post).toHaveBeenNthCalledWith(2, '/emails/1/send', { body: 'Hi', subject: 'New topic', confirm: true })
+  })
+
   it('replaces the list with the requested page', async () => {
     get.mockResolvedValueOnce({ data: { items: [email('1')], total: 30, limit: 25, offset: 0 } })
     get.mockResolvedValueOnce({ data: { items: [email('2')], total: 30, limit: 25, offset: 25 } })
@@ -202,11 +211,11 @@ describe('emails store', () => {
     post.mockResolvedValueOnce({ data: { reply: 'Hello' } })
     expect(await store.generateReply('1', 'formal')).toBe('Hello')
     post.mockResolvedValue({ data: {} })
-    await store.saveDraft('1', 'Hello')
-    await store.sendReply('1', 'Hello')
+    await store.saveDraft('1', 'Hello', 'Re: Report')
+    await store.sendReply('1', 'Hello', 'Re: Report')
     expect(post).toHaveBeenCalledWith('/emails/1/reply', { style: 'formal' })
-    expect(post).toHaveBeenCalledWith('/emails/1/draft', { body: 'Hello' })
-    expect(post).toHaveBeenCalledWith('/emails/1/send', { body: 'Hello', confirm: true })
+    expect(post).toHaveBeenCalledWith('/emails/1/draft', { body: 'Hello', subject: 'Re: Report' })
+    expect(post).toHaveBeenCalledWith('/emails/1/send', { body: 'Hello', subject: 'Re: Report', confirm: true })
   })
 
   it('returns task suggestions for an email', async () => {
