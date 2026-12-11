@@ -113,7 +113,7 @@ onMounted(reload)
       <dl class="grid grid-cols-2 gap-4 min-[60rem]:grid-cols-5">
         <div v-for="stat in stats" :key="stat.label" class="rounded-card bg-paper-2 p-4">
           <dt class="text-sm text-ink-2">{{ stat.label }}</dt>
-          <dd class="mt-1 text-3xl font-semibold tracking-tight" :class="stat.label === 'Overdue' && stat.value ? 'text-error' : 'text-ink'">
+          <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums" :class="stat.label === 'Overdue' && stat.value ? 'text-error' : 'text-ink'">
             {{ stat.value }}
           </dd>
         </div>
@@ -163,7 +163,7 @@ onMounted(reload)
       <dl v-else class="mt-3 grid grid-cols-3 gap-4">
         <div v-for="card in agentCards" :key="card.label">
           <dt class="text-sm text-ink-2">{{ card.label }}</dt>
-          <dd class="mt-1 text-2xl font-semibold tracking-tight" :class="card.label === 'Failed' && agentStats.errors ? 'text-error' : 'text-ink'">
+          <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums" :class="card.label === 'Failed' && agentStats.errors ? 'text-error' : 'text-ink'">
             {{ card.value }}
           </dd>
         </div>

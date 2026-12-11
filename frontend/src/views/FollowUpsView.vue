@@ -76,7 +76,7 @@ onMounted(() => store.load())
         </button>
         <button
           type="button"
-          class="inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink hover:bg-paper-3"
+          class="inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold text-ink outline-1 -outline-offset-1 outline-ink press hover:bg-paper-3"
           @click="resolve(item.id)"
         >
           <Check class="size-4" aria-hidden="true" />
