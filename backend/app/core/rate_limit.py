@@ -12,7 +12,10 @@ class RateLimiter:
 
     def __call__(self, request: Request) -> None:
         client = request.client.host if request.client else "unknown"
-        hits = self.hits[(client, request.url.path)]
+        self.check((client, request.url.path))
+
+    def check(self, key: tuple[str, str]) -> None:
+        hits = self.hits[key]
         now = time.monotonic()
         while hits and now - hits[0] >= self.window_seconds:
             hits.popleft()
@@ -30,3 +33,4 @@ class RateLimiter:
 
 
 auth_rate_limiter = RateLimiter(limit=10, window_seconds=60)
+expensive_rate_limiter = RateLimiter(limit=30, window_seconds=60)

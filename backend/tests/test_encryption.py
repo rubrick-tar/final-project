@@ -44,7 +44,7 @@ def test_ciphertext_from_another_key_is_rejected(monkeypatch):
 def test_settings_accept_valid_key():
     key = Fernet.generate_key().decode()
     settings = Settings(
-        _env_file=None, database_url="postgresql+asyncpg://u:p@h/db", jwt_secret="s", token_encryption_key=key
+        _env_file=None, database_url="postgresql+asyncpg://u:p@h/db", jwt_secret="s-secret-with-at-least-32-characters!", token_encryption_key=key
     )
     assert settings.token_encryption_key == key
 
@@ -53,5 +53,5 @@ def test_settings_accept_valid_key():
 def test_settings_reject_invalid_key(key):
     with pytest.raises(ValidationError):
         Settings(
-            _env_file=None, database_url="postgresql+asyncpg://u:p@h/db", jwt_secret="s", token_encryption_key=key
+            _env_file=None, database_url="postgresql+asyncpg://u:p@h/db", jwt_secret="s-secret-with-at-least-32-characters!", token_encryption_key=key
         )

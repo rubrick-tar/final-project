@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, limit_expensive
 from app.database.session import get_db
 from app.llm.client import get_llm_provider
 from app.llm.provider import (
@@ -68,7 +68,7 @@ async def get_provider(db: AsyncSession, account: ConnectedAccount) -> MailProvi
     return GmailProvider(await gmail_service.get_valid_access_token(db, account))
 
 
-@router.post("/sync", response_model=SyncResult)
+@router.post("/sync", response_model=SyncResult, dependencies=[Depends(limit_expensive)])
 async def sync(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     created = 0
     try:
@@ -92,7 +92,7 @@ async def list_emails(
     received_from: date | None = None,
     received_to: date | None = None,
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -148,7 +148,7 @@ async def read_email(email_id: UUID, current_user: User = Depends(get_current_us
     return to_read(email, await email_classification.get_classification(db, email))
 
 
-@router.post("/classify-batch", response_model=ClassifyBatchResult)
+@router.post("/classify-batch", response_model=ClassifyBatchResult, dependencies=[Depends(limit_expensive)])
 async def classify_batch(
     limit: int = Query(20, ge=1, le=20),
     current_user: User = Depends(get_current_user),
@@ -161,7 +161,7 @@ async def classify_batch(
         raise llm_http_error(error) from error
 
 
-@router.post("/{email_id}/classify", response_model=ClassificationRead)
+@router.post("/{email_id}/classify", response_model=ClassificationRead, dependencies=[Depends(limit_expensive)])
 async def classify(
     email_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -200,7 +200,7 @@ async def update_classification(
     return await email_classification.set_manual_classification(db, email, body)
 
 
-@router.post("/{email_id}/summary", response_model=SummaryRead)
+@router.post("/{email_id}/summary", response_model=SummaryRead, dependencies=[Depends(limit_expensive)])
 async def summarize(
     email_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -214,7 +214,7 @@ async def summarize(
         raise llm_http_error(error) from error
 
 
-@router.post("/{email_id}/extract-tasks", response_model=TaskSuggestions)
+@router.post("/{email_id}/extract-tasks", response_model=TaskSuggestions, dependencies=[Depends(limit_expensive)])
 async def extract_email_tasks(
     email_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -228,7 +228,7 @@ async def extract_email_tasks(
         raise llm_http_error(error) from error
 
 
-@router.post("/{email_id}/reply", response_model=ReplyRead)
+@router.post("/{email_id}/reply", response_model=ReplyRead, dependencies=[Depends(limit_expensive)])
 async def reply(
     email_id: UUID,
     body: ReplyRequest,
@@ -243,7 +243,7 @@ async def reply(
         raise llm_http_error(error) from error
 
 
-@router.post("/{email_id}/draft", response_model=DraftRead, status_code=status.HTTP_201_CREATED)
+@router.post("/{email_id}/draft", response_model=DraftRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_expensive)])
 async def create_draft(
     email_id: UUID,
     body: DraftRequest,
@@ -254,7 +254,7 @@ async def create_draft(
     return DraftRead(draft_id=await reply_via_provider(db, email, body.body, send=False, subject=body.subject))
 
 
-@router.post("/{email_id}/send", response_model=SendRead)
+@router.post("/{email_id}/send", response_model=SendRead, dependencies=[Depends(limit_expensive)])
 async def send_reply(
     email_id: UUID,
     body: SendRequest,

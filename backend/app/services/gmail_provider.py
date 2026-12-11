@@ -18,6 +18,13 @@ MAX_SNIPPET = 500
 META_FIELDS = "id,threadId,labelIds,snippet,internalDate,payload(headers,parts(filename))"
 
 
+def _error_message(response: httpx.Response) -> str:
+    try:
+        return str(response.json()["error"]["message"])[:200]
+    except (ValueError, KeyError, TypeError):
+        return "no error message"
+
+
 class GmailProvider:
     def __init__(self, access_token: str):
         self._headers = {"Authorization": f"Bearer {access_token}"}
@@ -29,7 +36,7 @@ class GmailProvider:
         except httpx.HTTPError as error:
             raise MailProviderError("Gmail API is unreachable") from error
         if response.status_code != 200:
-            logger.warning("Gmail API %s %s returned %s: %s", method, path, response.status_code, response.text[:300])
+            logger.warning("Gmail API %s %s returned %s: %s", method, path, response.status_code, _error_message(response))
             raise MailProviderError(f"Gmail API returned {response.status_code}")
         return response.json()
 

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.agent import get_agent
 from app.agent.deps import AgentDeps
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, limit_expensive
 from app.api.routes.emails import get_owned_email, llm_http_error, reply_via_provider
 from app.database.session import get_db
 from app.llm.client import get_llm_provider
@@ -51,7 +51,7 @@ async def get_owned_conversation(db: AsyncSession, conversation_id: UUID, user: 
     return conversation
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(limit_expensive)])
 async def chat(
     body: ChatRequest,
     current_user: User = Depends(get_current_user),
@@ -73,7 +73,7 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/chat/stream")
+@router.post("/chat/stream", dependencies=[Depends(limit_expensive)])
 async def chat_stream(
     body: ChatRequest,
     current_user: User = Depends(get_current_user),
