@@ -103,6 +103,20 @@ export const MailMatePreset = definePreset(Aura, {
       root: { borderRadius: '999px', paddingX: '1.25rem', paddingY: '0.5rem', raisedShadow: 'none' },
     },
     textarea: { root: { borderRadius: '16px' } },
+    card: {
+      root: {
+        background: 'oklch(92% 0.03 300)',
+        color: ink,
+        shadow: 'none',
+        borderRadius: '16px',
+      },
+      body: { padding: '1rem', gap: '0.5rem' },
+      title: { fontSize: '0.875rem', fontWeight: '600' },
+    },
+    progressbar: {
+      root: { background: 'oklch(89% 0.035 300)', height: '0.5rem' },
+      value: { background: accent },
+    },
     datatable: { root: { borderColor: rule } },
   },
 })

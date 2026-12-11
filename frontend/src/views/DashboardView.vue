@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import PillButton from '../components/PillButton.vue'
+import Button from 'primevue/button'
+import Card from 'primevue/card'
+import Message from 'primevue/message'
+import Skeleton from 'primevue/skeleton'
 import { api } from '../services/api'
 import { dayOf, formatDay, isOverdue, localDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
@@ -89,17 +92,17 @@ onMounted(reload)
     <h1 class="text-2xl font-semibold tracking-tight text-ink">Dashboard</h1>
     <p class="mt-1 text-sm text-ink-2">Your tasks and deadlines at a glance.</p>
 
-    <div v-if="tasks.loading && !tasks.items.length" class="mt-4 animate-pulse space-y-4" aria-label="Loading dashboard">
+    <div v-if="tasks.loading && !tasks.items.length" class="mt-4 space-y-4" aria-label="Loading dashboard">
       <div class="grid grid-cols-2 gap-4 min-[60rem]:grid-cols-5">
-        <div v-for="n in 5" :key="n" class="h-20 rounded-card bg-paper-2" />
+        <Skeleton v-for="n in 5" :key="n" height="5rem" borderRadius="16px" />
       </div>
-      <div class="h-40 rounded-card bg-paper-2" />
+      <Skeleton height="10rem" borderRadius="16px" />
     </div>
 
     <div v-else-if="tasks.error && !tasks.items.length" class="mt-4 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Could not load the dashboard</h2>
-      <p role="alert" class="mt-1 text-sm text-error">{{ tasks.error }}</p>
-      <PillButton class="mt-4" :loading="tasks.loading" @click="reload">Try again</PillButton>
+      <Message severity="error" size="small" variant="simple" class="mt-1">{{ tasks.error }}</Message>
+      <Button class="mt-4" label="Try again" :loading="tasks.loading" @click="reload" />
     </div>
 
     <div v-else-if="!tasks.items.length && !followUps.items.length" class="py-12 text-center">
@@ -111,18 +114,21 @@ onMounted(reload)
 
     <div v-else class="mt-4 space-y-4">
       <dl class="grid grid-cols-2 gap-4 min-[60rem]:grid-cols-5">
-        <div v-for="stat in stats" :key="stat.label" class="rounded-card bg-paper-2 p-4">
-          <dt class="text-sm text-ink-2">{{ stat.label }}</dt>
-          <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums" :class="stat.label === 'Overdue' && stat.value ? 'text-error' : 'text-ink'">
-            {{ stat.value }}
-          </dd>
-        </div>
+        <Card v-for="stat in stats" :key="stat.label">
+          <template #content>
+            <dt class="text-sm text-ink-2">{{ stat.label }}</dt>
+            <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums" :class="stat.label === 'Overdue' && stat.value ? 'text-error' : 'text-ink'">
+              {{ stat.value }}
+            </dd>
+          </template>
+        </Card>
       </dl>
 
       <div class="grid gap-4 min-[60rem]:grid-cols-2">
-        <div class="rounded-card bg-paper-2 p-4">
-          <h2 class="text-sm font-semibold text-ink">Reminders</h2>
-          <p v-if="!hasReminders" class="mt-3 text-sm text-muted">No deadlines in the next {{ WINDOW_DAYS }} days.</p>
+        <Card>
+          <template #title>Reminders</template>
+          <template #content>
+          <p v-if="!hasReminders" class="text-sm text-muted">No deadlines in the next {{ WINDOW_DAYS }} days.</p>
           <template v-else>
             <div v-for="group in reminders.filter((g) => g.tasks.length)" :key="group.label" class="mt-3">
               <h3 class="text-xs font-semibold uppercase tracking-wide" :class="group.tone">{{ group.label }}</h3>
@@ -134,33 +140,37 @@ onMounted(reload)
               </ul>
             </div>
           </template>
-        </div>
+          </template>
+        </Card>
 
-        <div class="rounded-card bg-paper-2 p-4">
-          <h2 class="text-sm font-semibold text-ink">Upcoming deadlines</h2>
-          <p v-if="!nextDeadlines.length" class="mt-3 text-sm text-muted">Nothing due soon.</p>
-          <ul v-else class="mt-3">
+        <Card>
+          <template #title>Upcoming deadlines</template>
+          <template #content>
+          <p v-if="!nextDeadlines.length" class="text-sm text-muted">Nothing due soon.</p>
+          <ul v-else>
             <li v-for="task in nextDeadlines" :key="task.id" class="flex items-baseline justify-between gap-3 border-b border-rule py-2 text-sm last:border-0">
               <span class="min-w-0 truncate text-ink">{{ task.title }}</span>
               <span class="shrink-0 text-muted">{{ formatDay(dayOf(task)) }}</span>
             </li>
           </ul>
           <RouterLink to="/tasks" class="mt-3 inline-block text-sm font-semibold text-accent-deep underline">Open Tasks</RouterLink>
-        </div>
+          </template>
+        </Card>
       </div>
     </div>
 
-    <div class="mt-4 rounded-card bg-paper-2 p-4">
-      <h2 class="text-sm font-semibold text-ink">Assistant</h2>
-      <div v-if="agentLoading && !agentStats" class="mt-3 h-12 animate-pulse rounded-card bg-paper-3" aria-label="Loading assistant stats" />
-      <div v-else-if="agentError" class="mt-3 text-sm">
-        <p role="alert" class="text-error">{{ agentError }}</p>
-        <button type="button" class="mt-2 font-semibold text-accent-deep underline" @click="loadAgentStats">Try again</button>
+    <Card class="mt-4">
+      <template #title>Assistant</template>
+      <template #content>
+      <Skeleton v-if="agentLoading && !agentStats" height="3rem" borderRadius="16px" aria-label="Loading assistant stats" />
+      <div v-else-if="agentError" class="text-sm">
+        <Message severity="error" size="small" variant="simple">{{ agentError }}</Message>
+        <Button class="mt-2" label="Try again" severity="secondary" variant="text" @click="loadAgentStats" />
       </div>
-      <p v-else-if="!agentStats?.runs" class="mt-3 text-sm text-muted">
+      <p v-else-if="!agentStats?.runs" class="text-sm text-muted">
         No assistant requests yet. Ask something in <RouterLink to="/assistant" class="font-semibold text-accent-deep underline">Assistant</RouterLink>.
       </p>
-      <dl v-else class="mt-3 grid grid-cols-3 gap-4">
+      <dl v-else class="grid grid-cols-3 gap-4">
         <div v-for="card in agentCards" :key="card.label">
           <dt class="text-sm text-ink-2">{{ card.label }}</dt>
           <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums" :class="card.label === 'Failed' && agentStats.errors ? 'text-error' : 'text-ink'">
@@ -168,6 +178,7 @@ onMounted(reload)
           </dd>
         </div>
       </dl>
-    </div>
+      </template>
+    </Card>
   </section>
 </template>
