@@ -110,14 +110,19 @@ function senderName(sender: string) {
   return match ? match[1] : sender
 }
 
+async function goTo(page: number) {
+  await store.load(page)
+  window.scrollTo({ top: 0 })
+}
+
 function shortDate(iso: string) {
   const d = new Date(iso)
   const now = new Date()
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   }
   const sameYear = d.getFullYear() === now.getFullYear()
-  return d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'medium' })
+  return d.toLocaleDateString('en-GB', sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'medium' })
 }
 
 function fullDate(iso: string) {
@@ -236,9 +241,11 @@ onBeforeUnmount(() => clearTimeout(timer))
             </li>
           </ul>
           <p v-if="store.error" role="alert" class="mt-3 text-sm text-error">{{ store.error }}</p>
-          <div v-if="store.hasMore" class="mt-4 text-center">
-            <PillButton :loading="store.loading" @click="store.load(true)">Load more</PillButton>
-          </div>
+          <nav v-if="store.pages > 1" class="mt-4 flex items-center justify-between gap-3" aria-label="Pages">
+            <PillButton :disabled="store.loading || store.page <= 1" @click="goTo(store.page - 1)">Previous</PillButton>
+            <span class="text-sm text-ink-2 tabular-nums">Page {{ store.page }} of {{ store.pages }}</span>
+            <PillButton :disabled="store.loading || store.page >= store.pages" @click="goTo(store.page + 1)">Next</PillButton>
+          </nav>
         </div>
       </div>
 

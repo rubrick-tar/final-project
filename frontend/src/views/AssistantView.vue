@@ -96,8 +96,8 @@ onMounted(() => store.loadConversations())
 </script>
 
 <template>
-  <section class="grid gap-4 min-[60rem]:grid-cols-[16rem_1fr]">
-    <aside class="min-w-0">
+  <section class="grid gap-4 min-[60rem]:h-[calc(100dvh-7.5rem)] min-[60rem]:grid-cols-[16rem_1fr] min-[60rem]:grid-rows-[minmax(0,1fr)]">
+    <aside class="min-w-0 min-[60rem]:overflow-y-auto">
       <div class="flex items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-ink">Assistant</h1>
         <button type="button" :class="outlineButton" :disabled="store.sending" @click="store.newChat()">
@@ -138,7 +138,7 @@ onMounted(() => store.loadConversations())
       </ul>
     </aside>
 
-    <div class="flex min-h-[70vh] min-w-0 flex-col rounded-card bg-paper-2 p-4">
+    <div class="flex min-h-[70vh] min-w-0 min-[60rem]:min-h-0 flex-col rounded-card bg-paper-2 p-4">
       <div ref="thread" class="flex-1 space-y-3 overflow-y-auto" aria-live="polite" :aria-busy="store.sending">
         <div v-if="store.messagesLoading" class="animate-pulse space-y-3" aria-label="Loading messages">
           <div class="ml-auto h-10 w-1/2 rounded-2xl bg-paper-3" />
