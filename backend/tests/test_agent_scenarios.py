@@ -6,7 +6,7 @@ from app.agent.agent import build_agent
 from app.api.routes.agent import agent_dependency
 from app.main import app
 from app.models import RmaCase
-from tests.test_classification_routes import OTHER, login
+from tests.helpers import OTHER, login
 
 
 def last_result(messages):

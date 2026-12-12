@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.prompt_loader import load_prompt, wrap_untrusted_email
 from app.llm.provider import ChatMessage, LLMError, LLMProvider
 from app.models import Email
-from app.services.email_classification import email_text
+from app.services.email_text import email_text
 
 MAX_SUMMARY_CHARS = 1000
 

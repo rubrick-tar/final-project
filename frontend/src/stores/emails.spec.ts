@@ -24,8 +24,6 @@ function email(id: string) {
     is_read: false,
     is_spam: false,
     summary: null,
-    category: null,
-    priority: null,
   }
 }
 
@@ -54,14 +52,12 @@ describe('emails store', () => {
     })
   })
 
-  it('maps sender, category, priority and dates to query params', async () => {
+  it('maps sender and dates to query params', async () => {
     get.mockResolvedValue({ data: { items: [], total: 0, limit: 25, offset: 0 } })
     const store = useEmailsStore()
     store.filters = {
       ...store.filters,
       sender: ' olena ',
-      category: 'unclassified',
-      priority: 'High',
       from: '05.03.2026',
       to: '12/03/2026',
     }
@@ -71,8 +67,6 @@ describe('emails store', () => {
         limit: 25,
         offset: 0,
         sender: 'olena',
-        category: 'unclassified',
-        priority: 'High',
         received_from: '2026-03-05',
         received_to: '2026-03-12',
       },
@@ -99,11 +93,11 @@ describe('emails store', () => {
   it('reports active filters and resets them', () => {
     const store = useEmailsStore()
     expect(store.hasFilters).toBe(false)
-    store.filters.category = 'Work'
+    store.filters.sender = 'olena'
     expect(store.hasFilters).toBe(true)
     store.resetFilters()
     expect(store.hasFilters).toBe(false)
-    expect(store.filters.category).toBe('')
+    expect(store.filters.sender).toBe('')
   })
 
   it('removes an email from the list after its spam flag changes', async () => {
@@ -117,18 +111,6 @@ describe('emails store', () => {
     expect(store.items.map((e) => e.id)).toEqual(['2'])
     expect(store.total).toBe(1)
     expect(store.selectedId).toBeNull()
-  })
-
-  it('classifies in a batch and reloads the current page', async () => {
-    get.mockResolvedValue({ data: { items: [email('1')], total: 30, limit: 25, offset: 25 } })
-    const result = { classified: 20, failed: 0, remaining: 5, stopped_by_limit: false }
-    post.mockResolvedValue({ data: result })
-    const store = useEmailsStore()
-    await store.load(2)
-    get.mockClear()
-    expect(await store.classifyBatch()).toEqual(result)
-    expect(post).toHaveBeenCalledWith('/emails/classify-batch')
-    expect(get).toHaveBeenCalledWith('/emails', { params: { limit: 25, offset: 25 } })
   })
 
   it('sends the edited subject with drafts and replies', async () => {
@@ -193,17 +175,14 @@ describe('emails store', () => {
     expect(store.syncing).toBe(false)
   })
 
-  it('stores summary and classification on the email', async () => {
+  it('stores the summary on the email', async () => {
     get.mockResolvedValue({ data: { items: [email('1')], total: 1, limit: 25, offset: 0 } })
     const store = useEmailsStore()
     await store.load()
     post.mockResolvedValueOnce({ data: { summary: 'Short.' } })
     await store.summarize('1')
-    post.mockResolvedValueOnce({ data: { category: 'Work', priority: 'High', is_manual: false } })
-    await store.classify('1')
-    expect(store.items[0]).toMatchObject({ summary: 'Short.', category: 'Work', priority: 'High' })
+    expect(store.items[0]).toMatchObject({ summary: 'Short.' })
     expect(post).toHaveBeenCalledWith('/emails/1/summary')
-    expect(post).toHaveBeenCalledWith('/emails/1/classify')
   })
 
   it('generates a reply, saves a draft and sends only with confirmation', async () => {

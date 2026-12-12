@@ -10,7 +10,7 @@ from app.models import Email
 from app.services import email_reply, email_summary
 from app.services.cases import case_context
 from app.services.approvals import request_approval
-from app.services.email_classification import email_text
+from app.services.email_text import email_text
 
 MAX_RESULTS = 20
 NOT_FOUND = "Email not found."

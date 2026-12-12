@@ -2,10 +2,7 @@ export interface EmailStats {
   total: number
   unread: number
   spam: number
-  unclassified: number
   last_30_days: number
-  by_category: Record<string, number>
-  by_priority: Record<string, number>
 }
 
 export interface AgentStats {

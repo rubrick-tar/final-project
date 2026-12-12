@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from typing import get_args
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -7,10 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.database.session import get_db
-from app.models import AgentRun, Email, EmailCategory, User
+from app.models import AgentRun, Email, User
 from app.schemas.agent import AgentStats
 from app.schemas.analytics import EmailStats
-from app.services.email_classification import Category, Priority
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -34,11 +32,6 @@ async def agent_stats(current_user: User = Depends(get_current_user), db: AsyncS
     )
 
 
-async def counts(db: AsyncSession, column, condition, keys) -> dict[str, int]:
-    found = dict((await db.execute(select(column, func.count()).where(condition).group_by(column))).all())
-    return {key: found.get(key, 0) for key in keys}
-
-
 @router.get("/emails", response_model=EmailStats)
 async def email_stats(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     inbox = (Email.user_id == current_user.id, Email.is_spam.is_(False))
@@ -52,18 +45,9 @@ async def email_stats(current_user: User = Depends(get_current_user), db: AsyncS
     )
     since = datetime.now(timezone.utc) - timedelta(days=30)
     last_30_days = await db.scalar(select(func.count()).where(*inbox, Email.received_at >= since))
-    classified = (
-        select(EmailCategory.email_id).where(EmailCategory.user_id == current_user.id).scalar_subquery()
-    )
-    unclassified = await db.scalar(select(func.count()).where(*inbox, Email.id.not_in(classified)))
-    in_inbox = EmailCategory.email_id.in_(select(Email.id).where(*inbox))
-    mine = EmailCategory.user_id == current_user.id
     return EmailStats(
         total=total,
         unread=unread,
         spam=spam,
-        unclassified=unclassified,
         last_30_days=last_30_days,
-        by_category=await counts(db, EmailCategory.category, mine & in_inbox, get_args(Category)),
-        by_priority=await counts(db, EmailCategory.priority, mine & in_inbox, get_args(Priority)),
     )

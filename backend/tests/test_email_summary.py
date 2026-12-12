@@ -6,7 +6,7 @@ from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMRateLimitError
 from app.main import app
 from app.services.email_summary import MAX_SUMMARY_CHARS
-from tests.test_classification_routes import OTHER, FakeLLM, add_email, login
+from tests.helpers import OTHER, FakeLLM, add_email, login
 
 
 @pytest.fixture

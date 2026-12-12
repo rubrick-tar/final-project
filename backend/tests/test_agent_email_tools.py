@@ -10,7 +10,7 @@ from app.api.routes.agent import agent_dependency
 from app.llm.client import get_llm_provider
 from app.main import app
 from app.models import ActionApproval, Email
-from tests.test_classification_routes import OTHER, FakeLLM, add_email, login
+from tests.helpers import OTHER, FakeLLM, add_email, login
 
 
 class ToolScript:

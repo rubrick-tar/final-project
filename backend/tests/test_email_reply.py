@@ -6,7 +6,7 @@ from app.llm.client import get_llm_provider
 from app.llm.provider import LLMRateLimitError
 from app.main import app
 from app.services.email_reply import MAX_REPLY_CHARS
-from tests.test_classification_routes import OTHER, FakeLLM, add_email, login
+from tests.helpers import OTHER, FakeLLM, add_email, login
 
 
 class RecordingLLM(FakeLLM):

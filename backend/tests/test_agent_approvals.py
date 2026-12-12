@@ -12,7 +12,7 @@ from app.api.routes.agent import agent_dependency
 from app.main import app
 from app.models import ActionApproval, RmaCase
 from tests.test_agent_email_tools import script
-from tests.test_classification_routes import OTHER, add_email, login
+from tests.helpers import OTHER, add_email, login
 from tests.test_email_draft import DraftProvider
 
 __all__ = ["script"]

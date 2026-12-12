@@ -22,8 +22,6 @@ class EmailRead(BaseModel):
     is_read: bool
     is_spam: bool
     summary: str | None
-    category: str | None = None
-    priority: str | None = None
 
 
 class EmailPage(BaseModel):
@@ -37,23 +35,8 @@ class SpamUpdate(BaseModel):
     is_spam: bool
 
 
-class ClassifyBatchResult(BaseModel):
-    classified: int
-    failed: int
-    remaining: int
-    stopped_by_limit: bool
-
-
 class SyncResult(BaseModel):
     created: int
-
-
-class ClassificationRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    category: str
-    priority: str
-    is_manual: bool
 
 
 class SummaryRead(BaseModel):

@@ -18,7 +18,7 @@ import { fromInputDay, localDay, toInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { PAGE_SIZE, useEmailsStore } from '../stores/emails'
 import { useToastStore } from '../stores/toast'
-import { CATEGORIES, PRIORITIES, type ReplyStyle } from '../types/email'
+import { type ReplyStyle } from '../types/email'
 
 const store = useEmailsStore()
 const toast = useToastStore()
@@ -38,12 +38,6 @@ function dateFilter(key: 'from' | 'to') {
 const fromDate = dateFilter('from')
 const toDate = dateFilter('to')
 
-const categoryOptions = [
-  { value: '', label: 'Any' },
-  ...CATEGORIES.map((c) => ({ value: c, label: c })),
-  { value: 'unclassified', label: 'Unclassified' },
-]
-const priorityOptions = [{ value: '', label: 'Any' }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]
 const toneOptions = [
   { value: 'formal', label: 'Formal' },
   { value: 'neutral', label: 'Neutral' },
@@ -51,13 +45,12 @@ const toneOptions = [
 ]
 
 const selection = computed(() => store.items.find((email) => email.id === store.selectedId) ?? null)
-const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'send'>('')
+const busy = ref<'' | 'summary' | 'spam' | 'reply' | 'draft' | 'send'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
 const replySubjectText = ref('')
 const confirmVisible = ref(false)
-const classifyingAll = ref(false)
 
 async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<unknown>, success?: string) {
   busy.value = action
@@ -77,30 +70,8 @@ function summarize(id: string) {
   run('summary', () => store.summarize(id))
 }
 
-async function classifyAll() {
-  classifyingAll.value = true
-  try {
-    const result = await store.classifyBatch()
-    const left = result.remaining ? ` ${result.remaining} left.` : ''
-    const failed = result.failed ? ` ${result.failed} could not be classified.` : ''
-    if (result.stopped_by_limit) {
-      toast.push(`The AI limit was reached after ${result.classified} emails.${left} Try again in a minute.`, 'error')
-    } else {
-      toast.push(`Classified ${result.classified} emails.${left}${failed}`)
-    }
-  } catch (e) {
-    toast.push(getErrorMessage(e, 'Could not classify your mail.'), 'error')
-  } finally {
-    classifyingAll.value = false
-  }
-}
-
 function toggleSpam(id: string, isSpam: boolean) {
   run('spam', () => store.setSpam(id, isSpam), isSpam ? 'Marked as spam.' : 'Moved out of spam.')
-}
-
-function classify(id: string) {
-  run('classify', () => store.classify(id))
 }
 
 function generateReply(id: string) {
@@ -195,14 +166,6 @@ onBeforeUnmount(() => clearTimeout(timer))
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight text-ink">Inbox</h1>
       <div class="flex flex-wrap gap-2">
-        <Button
-          label="Classify unclassified"
-          severity="secondary"
-          variant="outlined"
-          :loading="classifyingAll"
-          :disabled="store.syncing"
-          @click="classifyAll"
-        />
         <Button label="Sync Gmail" :loading="store.syncing" @click="sync">
           <template #icon><RefreshCw class="size-4" aria-hidden="true" /></template>
         </Button>
@@ -236,14 +199,6 @@ onBeforeUnmount(() => clearTimeout(timer))
       <div class="flex flex-col gap-1">
         <label for="filter-sender" class="text-xs text-muted">Sender</label>
         <InputText id="filter-sender" v-model="store.filters.sender" type="search" autocomplete="off" placeholder="Name or address" class="w-48" />
-      </div>
-      <div class="flex flex-col gap-1">
-        <label for="filter-category" class="text-xs text-muted">Category</label>
-        <Select v-model="store.filters.category" input-id="filter-category" :options="categoryOptions" option-label="label" option-value="value" />
-      </div>
-      <div class="flex flex-col gap-1">
-        <label for="filter-priority" class="text-xs text-muted">Priority</label>
-        <Select v-model="store.filters.priority" input-id="filter-priority" :options="priorityOptions" option-label="label" option-value="value" />
       </div>
       <div class="flex flex-col gap-1">
         <label for="filter-from" class="text-xs text-muted">From</label>
@@ -305,7 +260,6 @@ onBeforeUnmount(() => clearTimeout(timer))
                       {{ email.subject || '(no subject)' }}
                     </span>
                     <Tag v-if="email.is_spam" value="Spam" severity="danger" rounded class="shrink-0" />
-                    <Tag v-if="email.category" :value="email.category" :severity="email.priority === 'High' ? undefined : 'secondary'" rounded class="shrink-0" />
                   </div>
                   <div class="truncate text-sm text-ink-2">{{ email.summary ?? email.snippet }}</div>
                 </div>
@@ -336,14 +290,6 @@ onBeforeUnmount(() => clearTimeout(timer))
           <p class="mt-1 text-sm text-muted">
             From {{ store.selected.sender }} · {{ fullDate(store.selected.received_at) }}
           </p>
-          <div v-if="store.selected.category" class="mt-2 flex gap-2">
-            <Tag :value="store.selected.category" severity="secondary" rounded />
-            <Tag
-              :value="`${store.selected.priority} priority`"
-              :severity="store.selected.priority === 'High' ? undefined : 'secondary'"
-              rounded
-            />
-          </div>
         </div>
         <div class="rounded-card bg-paper-2 p-4">
           <h3 class="text-base font-semibold text-ink">Preview</h3>
@@ -363,14 +309,6 @@ onBeforeUnmount(() => clearTimeout(timer))
             :loading="busy === 'summary'"
             :disabled="!!busy"
             @click="summarize(store.selected.id)"
-          />
-          <Button
-            :label="store.selected.category ? 'Reclassify' : 'Classify'"
-            severity="secondary"
-            variant="outlined"
-            :loading="busy === 'classify'"
-            :disabled="!!busy"
-            @click="classify(store.selected.id)"
           />
           <Button
             :label="store.selected.is_spam ? 'Not spam' : 'Mark as spam'"

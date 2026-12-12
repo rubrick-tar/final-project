@@ -9,7 +9,7 @@ from app.api.routes.agent import agent_dependency
 from app.main import app
 from app.models import AgentMessage, Conversation
 from app.services.agent_chat import AGENT_LIMITS
-from tests.test_classification_routes import OTHER, login
+from tests.helpers import OTHER, login
 
 
 class Script:

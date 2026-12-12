@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { ScanSearch } from '@lucide/vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
@@ -18,6 +18,14 @@ import { CASE_STATUSES, CASE_TYPES } from '../types/case'
 
 const store = useCasesStore()
 const toast = useToastStore()
+const route = useRoute()
+
+function fromQuery(key: string, allowed: string[]) {
+  const value = route.query[key]
+  return typeof value === 'string' && allowed.includes(value) ? value : ''
+}
+
+store.filters = { q: '', caseType: fromQuery('type', CASE_TYPES), status: fromQuery('status', CASE_STATUSES) }
 
 const typeOptions = [{ value: '', label: 'All types' }, ...CASE_TYPES.map((value) => ({ value, label: value }))]
 const statusOptions = [{ value: '', label: 'All statuses' }, ...CASE_STATUSES.map((value) => ({ value, label: value }))]
