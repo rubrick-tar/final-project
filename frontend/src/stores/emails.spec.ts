@@ -217,12 +217,4 @@ describe('emails store', () => {
     expect(post).toHaveBeenCalledWith('/emails/1/draft', { body: 'Hello', subject: 'Re: Report' })
     expect(post).toHaveBeenCalledWith('/emails/1/send', { body: 'Hello', subject: 'Re: Report', confirm: true })
   })
-
-  it('returns task suggestions for an email', async () => {
-    const suggestion = { title: 'Send report', description: null, priority: 'high', due_date: null }
-    post.mockResolvedValueOnce({ data: { suggestions: [suggestion] } })
-    const store = useEmailsStore()
-    expect(await store.extractTasks('1')).toEqual([suggestion])
-    expect(post).toHaveBeenCalledWith('/emails/1/extract-tasks')
-  })
 })

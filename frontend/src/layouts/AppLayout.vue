@@ -5,11 +5,9 @@ import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 import {
   BriefcaseBusiness,
-  CalendarClock,
   ChartColumn,
   Inbox,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   Menu as MenuIcon,
   Settings,
@@ -23,8 +21,6 @@ const navItems = [
   { to: '/cases', label: 'Cases', glyph: BriefcaseBusiness },
   { to: '/inbox', label: 'Inbox', glyph: Inbox },
   { to: '/assistant', label: 'Assistant', glyph: Sparkles },
-  { to: '/tasks', label: 'Tasks', glyph: ListChecks },
-  { to: '/follow-ups', label: 'Follow-ups', glyph: CalendarClock },
   { to: '/analytics', label: 'Analytics', glyph: ChartColumn },
   { to: '/settings', label: 'Settings', glyph: Settings },
 ]
