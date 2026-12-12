@@ -8,7 +8,7 @@ import Skeleton from 'primevue/skeleton'
 import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
 import { useCasesStore } from '../stores/cases'
-import { WARRANTY_STATUSES } from '../types/case'
+import { CASE_TYPES, WARRANTY_STATUSES } from '../types/case'
 
 interface AgentStats {
   runs: number
@@ -22,15 +22,24 @@ const cases = useCasesStore()
 const counters = computed(() => {
   const data = cases.stats
   if (!data) return []
+  const byStatus = (label: string, status: string) => ({
+    label,
+    value: data.by_status[status] ?? 0,
+    to: { path: '/cases', query: { status } },
+  })
   return [
-    { label: 'All cases', value: data.total, to: '/cases' },
-    { label: 'New', value: data.by_status['New'] ?? 0, to: '/cases' },
-    { label: 'Waiting for information', value: data.by_status['Waiting for Information'] ?? 0, to: '/cases' },
-    { label: 'Under review', value: data.by_status['Under Review'] ?? 0, to: '/cases' },
-    { label: 'In repair', value: data.by_status['In Repair'] ?? 0, to: '/cases' },
-    { label: 'Resolved', value: data.by_status['Resolved'] ?? 0, to: '/cases' },
+    { label: 'All cases', value: data.total, to: { path: '/cases' } },
+    byStatus('New', 'New'),
+    byStatus('Waiting for information', 'Waiting for Information'),
+    byStatus('Under review', 'Under Review'),
+    byStatus('In repair', 'In Repair'),
+    byStatus('Resolved', 'Resolved'),
   ]
 })
+
+const types = computed(() =>
+  CASE_TYPES.map((label) => ({ label, value: cases.stats?.by_type[label] ?? 0, to: { path: '/cases', query: { type: label } } })),
+)
 
 const warranty = computed(() => WARRANTY_STATUSES.map((label) => ({ label, value: cases.stats?.by_warranty[label] ?? 0 })))
 
@@ -95,14 +104,18 @@ onMounted(reload)
     </div>
 
     <div v-else class="mt-4 space-y-4">
-      <dl class="grid grid-cols-2 gap-4 min-[60rem]:grid-cols-6">
-        <Card v-for="counter in counters" :key="counter.label">
-          <template #content>
-            <dt class="text-sm text-ink-2">{{ counter.label }}</dt>
-            <dd class="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-ink">{{ counter.value }}</dd>
-          </template>
-        </Card>
-      </dl>
+      <ul class="grid grid-cols-2 gap-4 min-[60rem]:grid-cols-6">
+        <li v-for="counter in counters" :key="counter.label">
+          <RouterLink :to="counter.to" class="block h-full rounded-card focus-visible:outline-2 focus-visible:outline-accent" :aria-label="`${counter.label}: ${counter.value}. Open the list.`">
+            <Card class="h-full transition-colors hover:bg-paper-3">
+              <template #content>
+                <span class="block text-sm text-ink-2">{{ counter.label }}</span>
+                <span class="mt-1 block text-3xl font-semibold tracking-tight tabular-nums text-ink">{{ counter.value }}</span>
+              </template>
+            </Card>
+          </RouterLink>
+        </li>
+      </ul>
 
       <div class="grid gap-4 min-[60rem]:grid-cols-2">
         <Card>
@@ -119,6 +132,20 @@ onMounted(reload)
               </li>
             </ul>
             <RouterLink to="/cases" class="mt-3 inline-block text-sm font-semibold text-accent-deep underline">Open Cases</RouterLink>
+          </template>
+        </Card>
+
+        <Card>
+          <template #title>By type</template>
+          <template #content>
+            <ul>
+              <li v-for="item in types" :key="item.label" class="border-b border-rule text-sm last:border-0">
+                <RouterLink :to="item.to" class="flex items-baseline justify-between gap-3 py-2 hover:text-accent-deep">
+                  <span class="text-ink-2">{{ item.label }}</span>
+                  <span class="font-semibold tabular-nums text-ink">{{ item.value }}</span>
+                </RouterLink>
+              </li>
+            </ul>
           </template>
         </Card>
 
