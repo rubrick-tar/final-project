@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.api.routes import emails as emails_route
 from app.core.encryption import encrypt_token
-from app.models import ConnectedAccount, Email, EmailCategory
+from app.models import ConnectedAccount, Email
 from app.services import gmail_provider
 from app.services.email_sync import sync_emails
 from app.services.gmail_provider import GmailProvider
@@ -284,12 +284,6 @@ async def test_detail_returns_own_email_and_404_for_unknown(client, session_make
     assert missing.status_code == 404
 
 
-async def add_category(session_maker, email, category, priority):
-    async with session_maker() as session:
-        session.add(EmailCategory(user_id=email.user_id, email_id=email.id, category=category, priority=priority))
-        await session.commit()
-
-
 async def subjects(client, headers, **params):
     page = (await client.get("/api/emails", params=params, headers=headers)).json()
     return sorted(item["subject"] for item in page["items"]), page["total"]
@@ -303,28 +297,6 @@ async def test_list_filters_by_sender(client, session_maker):
 
     assert await subjects(client, headers, sender="OLENA") == (["one"], 1)
     assert await subjects(client, headers, sender="%") == ([], 0)
-
-
-async def test_list_filters_by_category_priority_and_unclassified(client, session_maker):
-    user_id, headers = await register_and_login(client)
-    account = await add_account(session_maker, user_id)
-    work = await add_email(session_maker, account, "a", subject="work-high")
-    promo = await add_email(session_maker, account, "b", subject="promo-low")
-    await add_email(session_maker, account, "c", subject="plain")
-    await add_category(session_maker, work, "Work", "High")
-    await add_category(session_maker, promo, "Promotion", "Low")
-
-    assert await subjects(client, headers, category="Work") == (["work-high"], 1)
-    assert await subjects(client, headers, priority="Low") == (["promo-low"], 1)
-    assert await subjects(client, headers, category="unclassified") == (["plain"], 1)
-    assert await subjects(client, headers, category="Work", priority="Low") == ([], 0)
-
-
-async def test_list_rejects_unknown_category_and_priority(client, session_maker):
-    _, headers = await register_and_login(client)
-
-    assert (await client.get("/api/emails", params={"category": "Spam"}, headers=headers)).status_code == 422
-    assert (await client.get("/api/emails", params={"priority": "Urgent"}, headers=headers)).status_code == 422
 
 
 async def test_list_filters_by_date_range_inclusive(client, session_maker):
@@ -348,28 +320,13 @@ async def test_filters_combine_with_pagination_and_total(client, session_maker):
     user_id, headers = await register_and_login(client)
     account = await add_account(session_maker, user_id)
     for index in range(5):
-        email = await add_email(
-            session_maker, account, f"w{index}", subject=f"w{index}", received_at=NOW - timedelta(minutes=index)
-        )
-        await add_category(session_maker, email, "Work", "High")
-    await add_email(session_maker, account, "x", subject="other")
+        await add_email(session_maker, account, f"w{index}", subject=f"w{index}", received_at=NOW - timedelta(minutes=index))
+    await add_email(session_maker, account, "x", subject="other", is_read=True)
 
-    page = (await client.get("/api/emails", params={"category": "Work", "limit": 2, "offset": 2}, headers=headers)).json()
+    page = (await client.get("/api/emails", params={"is_read": False, "limit": 2, "offset": 2}, headers=headers)).json()
 
     assert page["total"] == 5
     assert [item["subject"] for item in page["items"]] == ["w2", "w3"]
-
-
-async def test_category_filter_does_not_leak_other_users(client, session_maker):
-    user_id, headers = await register_and_login(client)
-    other_id, _ = await register_and_login(client, OTHER)
-    mine = await add_email(session_maker, await add_account(session_maker, user_id), "a", subject="mine")
-    theirs = await add_email(session_maker, await add_account(session_maker, other_id, "o@gmail.com"), "b", subject="theirs")
-    await add_category(session_maker, mine, "Work", "High")
-    await add_category(session_maker, theirs, "Work", "High")
-
-    assert await subjects(client, headers, category="Work") == (["mine"], 1)
-    assert await subjects(client, headers, category="unclassified") == ([], 0)
 
 
 async def test_sync_keeps_spam_flag_and_skips_trash(client, session_maker):

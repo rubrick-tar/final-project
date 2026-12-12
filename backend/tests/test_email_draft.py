@@ -13,7 +13,7 @@ from app.services import gmail_provider
 from app.services.email_reply import MAX_REPLY_CHARS, reply_subject
 from app.services.gmail_provider import GmailProvider
 from app.services.mail_provider import MailProviderError
-from tests.test_classification_routes import OTHER, add_email, login
+from tests.helpers import OTHER, add_email, login
 
 
 class DraftProvider:

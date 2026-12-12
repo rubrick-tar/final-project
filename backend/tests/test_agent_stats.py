@@ -1,5 +1,5 @@
 from app.models import AgentRun
-from tests.test_classification_routes import OTHER, login
+from tests.helpers import OTHER, login
 
 
 async def add_runs(session_maker, user_id, *runs):

@@ -3,7 +3,7 @@ from typing import Literal
 from app.agent.prompt_loader import load_prompt, wrap_untrusted_email
 from app.llm.provider import ChatMessage, LLMError, LLMProvider
 from app.models import Email
-from app.services.email_classification import email_text
+from app.services.email_text import email_text
 
 ReplyStyle = Literal["formal", "neutral", "friendly"]
 MAX_REPLY_CHARS = 4000

@@ -6,10 +6,19 @@ import pytest
 from app.llm.provider import LLMError
 from app.models import Email
 from app.services.case_extraction import CASE_CREATING_TYPES, CaseExtraction, extract_case_data, parse_extraction
-from tests.test_email_classification import FakeLLM
 
 SENDER = "Анна Коваль <anna@example.com>"
 BODY = "Добрий день! Принтер LP-200 не друкує. Серійний номер SN 4471-A. Купила 10.01.2026, чек додаю."
+
+
+class FakeLLM:
+    def __init__(self, reply):
+        self.reply = reply
+        self.calls = []
+
+    async def complete(self, messages):
+        self.calls.append(messages)
+        return self.reply
 
 
 def reply(**values):

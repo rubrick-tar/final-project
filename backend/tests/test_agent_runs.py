@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app.models import AgentRun
 from tests.test_agent_chat import chat, script
 from tests.test_agent_stream import send, stream
-from tests.test_classification_routes import add_email, login
+from tests.helpers import add_email, login
 
 __all__ = ["script", "stream"]
 

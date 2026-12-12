@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from app.models import ActionApproval, CaseEmail, RmaCase
 from tests.test_agent_email_tools import run, script
-from tests.test_classification_routes import OTHER, add_email, login
+from tests.helpers import OTHER, add_email, login
 
 __all__ = ["script"]
 
