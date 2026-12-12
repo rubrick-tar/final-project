@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
-import type { ClassifyBatchResult, Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
+import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
 
 export const PAGE_SIZE = 25
 
@@ -13,8 +13,6 @@ const emptyFilters = (): EmailFilters => ({
   attachmentsOnly: false,
   spamOnly: false,
   sender: '',
-  category: '',
-  priority: '',
   from: '',
   to: '',
 })
@@ -41,8 +39,6 @@ export const useEmailsStore = defineStore('emails', () => {
     if (f.attachmentsOnly) p.has_attachments = true
     if (f.spamOnly) p.spam = 'only'
     if (f.sender.trim()) p.sender = f.sender.trim()
-    if (f.category) p.category = f.category
-    if (f.priority) p.priority = f.priority
     const from = fromInputDay(f.from)
     const to = fromInputDay(f.to)
     if (from) p.received_from = from
@@ -109,17 +105,6 @@ export const useEmailsStore = defineStore('emails', () => {
     if (selectedId.value === id) selectedId.value = null
   }
 
-  async function classify(id: string) {
-    const { data } = await api.post<Pick<Email, 'category' | 'priority'>>(`/emails/${id}/classify`)
-    update(id, { category: data.category, priority: data.priority })
-  }
-
-  async function classifyBatch() {
-    const { data } = await api.post<ClassifyBatchResult>('/emails/classify-batch')
-    await load(page.value)
-    return data
-  }
-
   async function generateReply(id: string, style: ReplyStyle) {
     const { data } = await api.post<{ reply: string }>(`/emails/${id}/reply`, { style })
     return data.reply
@@ -151,8 +136,6 @@ export const useEmailsStore = defineStore('emails', () => {
     select,
     summarize,
     setSpam,
-    classifyBatch,
-    classify,
     generateReply,
     saveDraft,
     sendReply,
