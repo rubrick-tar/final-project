@@ -150,10 +150,10 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
             select(RmaCase).where(RmaCase.id == UUID(arguments["case_id"]), RmaCase.user_id == user.id)
         )
         if case is None or arguments.get("status") not in STATUSES:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Approval has invalid arguments")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Approval has invalid arguments")
         case.status = arguments["status"]
         return {"case_id": str(case.id), "status": case.status}
-    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown action")
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown action")
 
 
 @router.post("/approvals/{approval_id}/approve", response_model=ApprovalResult)
