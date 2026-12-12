@@ -18,13 +18,11 @@ from app.llm.provider import (
     LLMUnavailableError,
 )
 from app.models import ConnectedAccount, Email, EmailCategory, User
-from app.schemas.task import TaskSuggestions
 from app.schemas.email import ClassificationRead, ClassifyBatchResult, DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
 from app.services import email_classification
 from app.services.cases import case_context
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
-from app.services.task_extraction import extract_tasks
 from app.services.email_classification import Category, Classification, Priority
 from app.services import gmail as gmail_service
 from app.services.email_sync import sync_emails
@@ -211,20 +209,6 @@ async def summarize(
     email = await get_owned_email(db, email_id, current_user)
     try:
         return SummaryRead(summary=await summarize_email(db, email, llm))
-    except LLMError as error:
-        raise llm_http_error(error) from error
-
-
-@router.post("/{email_id}/extract-tasks", response_model=TaskSuggestions, dependencies=[Depends(limit_expensive)])
-async def extract_email_tasks(
-    email_id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    llm: LLMProvider = Depends(get_llm_provider),
-):
-    email = await get_owned_email(db, email_id, current_user)
-    try:
-        return TaskSuggestions(suggestions=await extract_tasks(email, llm))
     except LLMError as error:
         raise llm_http_error(error) from error
 

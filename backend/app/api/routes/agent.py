@@ -4,7 +4,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from pydantic import ValidationError
 from pydantic_ai import Agent
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,10 +24,8 @@ from app.schemas.agent import (
     ChatResponse,
     ConversationRead,
 )
-from app.schemas.task import TaskCreate
 from app.services import agent_chat, approvals
 from app.services.cases import STATUSES
-from app.services import tasks as task_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -156,13 +153,6 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Approval has invalid arguments")
         case.status = arguments["status"]
         return {"case_id": str(case.id), "status": case.status}
-    if approval.tool_name == "create_task":
-        try:
-            items = [TaskCreate.model_validate(item) for item in arguments["tasks"]]
-            created = [await task_service.create_task(db, user.id, item, commit=False) for item in items]
-        except (ValidationError, task_service.SourceEmailNotFoundError) as error:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Approval has invalid arguments") from error
-        return {"task_ids": [str(task.id) for task in created]}
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown action")
 
 
