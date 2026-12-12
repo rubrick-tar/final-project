@@ -26,23 +26,16 @@ const toolLabels: Record<string, string> = {
   summarize_email: 'Summarized an email',
   generate_reply: 'Wrote a reply',
   save_email_draft: 'Proposed a draft',
-  find_followups: 'Checked follow-ups',
-  extract_tasks: 'Looked for tasks',
-  create_task: 'Created tasks',
-  get_tasks: 'Read tasks',
-  update_task: 'Updated a task',
+  search_cases: 'Searched cases',
+  get_case: 'Opened a case',
+  update_case_status: 'Proposed a status change',
 }
 
 
 function approvalTitle(approval: Approval) {
   if (approval.tool_name === 'save_email_draft') return 'Save this reply as a Gmail draft?'
-  if (approval.tool_name === 'create_task') return 'Create these tasks?'
+  if (approval.tool_name === 'update_case_status') return 'Change the status of this case?'
   return `Allow ${approval.tool_name}?`
-}
-
-function approvalTasks(approval: Approval) {
-  const tasks = approval.arguments.tasks
-  return Array.isArray(tasks) ? tasks.map((task) => String((task as { title?: unknown }).title ?? '')) : []
 }
 
 async function send() {
@@ -150,8 +143,8 @@ onMounted(() => store.loadConversations())
           <Button class="mt-3" label="Try again" @click="store.activeId && store.open(store.activeId)" />
         </div>
         <div v-else-if="!store.items.length" class="py-12 text-center">
-          <h2 class="text-lg font-semibold text-ink">Ask about your mail and tasks</h2>
-          <p class="mt-1 text-sm text-ink-2">For example: “Find emails with tasks and add them to my task list.”</p>
+          <h2 class="text-lg font-semibold text-ink">Ask about your mail and cases</h2>
+          <p class="mt-1 text-sm text-ink-2">For example: “Which cases are waiting for information?”</p>
         </div>
         <template v-else>
         <template v-for="(item, index) in store.items" :key="index">
@@ -177,9 +170,9 @@ onMounted(() => store.loadConversations())
       <div v-for="approval in store.approvals" :key="approval.id" class="mt-3 rounded-2xl bg-paper p-4">
         <h3 class="font-semibold text-ink">{{ approvalTitle(approval) }}</h3>
         <p v-if="approval.tool_name === 'save_email_draft'" class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-2xl bg-paper-2 p-3 text-sm [overflow-wrap:anywhere]">{{ approval.arguments.body }}</p>
-        <ul v-else-if="approval.tool_name === 'create_task'" class="mt-2 list-disc pl-5 text-sm text-ink-2">
-          <li v-for="(title, index) in approvalTasks(approval)" :key="index" class="[overflow-wrap:anywhere]">{{ title }}</li>
-        </ul>
+        <p v-else-if="approval.tool_name === 'update_case_status'" class="mt-2 text-sm text-ink-2">
+          Case #{{ approval.arguments.number }} will be set to {{ approval.arguments.status }}.
+        </p>
         <div class="mt-3 flex justify-end gap-2">
           <Button label="Reject" severity="secondary" variant="outlined" :disabled="!!resolving" @click="resolve(approval, 'reject')" />
           <Button label="Approve" :loading="resolving === approval.id" :disabled="!!resolving" @click="resolve(approval, 'approve')" />

@@ -10,7 +10,7 @@ from app.agent.tools import TOOLS
 from app.api.routes import emails as emails_route
 from app.api.routes.agent import agent_dependency
 from app.main import app
-from app.models import ActionApproval, Task
+from app.models import ActionApproval, RmaCase
 from tests.test_agent_email_tools import script
 from tests.test_classification_routes import OTHER, add_email, login
 from tests.test_email_draft import DraftProvider
@@ -41,41 +41,60 @@ async def propose(client, headers, script, tool, **args):
     return response.json()
 
 
-async def test_batch_create_waits_for_approval_then_creates(client, session_maker, script):
-    user_id, headers = await login(client)
-    email_id = await add_email(session_maker, user_id)
-    tasks = [{"title": "One", "source_email_id": str(email_id)}, {"title": "Two", "due_date": "2030-01-15"}]
+async def make_case(session_maker, user_id, **fields):
+    async with session_maker() as db:
+        case = RmaCase(user_id=user_id, number=1, **fields)
+        db.add(case)
+        await db.commit()
+        return case.id
 
-    body = await propose(client, headers, script, "create_task", tasks=tasks)
+
+async def test_status_change_waits_for_approval_then_applies_once(client, session_maker, script):
+    user_id, headers = await login(client)
+    case_id = await make_case(session_maker, user_id)
+
+    body = await propose(client, headers, script, "update_case_status", case_id=str(case_id), status="Approved")
     [approval] = body["approvals"]
-    assert approval["tool_name"] == "create_task" and approval["status"] == "pending"
+    assert approval["tool_name"] == "update_case_status" and approval["status"] == "pending"
     assert approval["conversation_id"] == body["conversation_id"]
     async with session_maker() as db:
-        assert (await db.execute(select(Task))).first() is None
+        assert (await db.get(RmaCase, case_id)).status == "New"
 
     response = await client.post(f"/api/agent/approvals/{approval['id']}/approve", headers=headers)
     assert response.status_code == 200
     assert response.json()["approval"]["status"] == "approved"
-    assert len(response.json()["result"]["task_ids"]) == 2
+    assert response.json()["result"]["status"] == "Approved"
     async with session_maker() as db:
-        titles = {task.title: task for task in (await db.execute(select(Task))).scalars()}
-    assert set(titles) == {"One", "Two"} and titles["One"].source_email_id == email_id
-    assert all(task.user_id == user_id for task in titles.values())
+        assert (await db.get(RmaCase, case_id)).status == "Approved"
 
     again = await client.post(f"/api/agent/approvals/{approval['id']}/approve", headers=headers)
     assert again.status_code == 409
 
 
 async def test_rejected_action_is_never_executed(client, session_maker, script):
-    _, headers = await login(client)
-    body = await propose(client, headers, script, "create_task", tasks=[{"title": "One"}, {"title": "Two"}])
+    user_id, headers = await login(client)
+    case_id = await make_case(session_maker, user_id)
+    body = await propose(client, headers, script, "update_case_status", case_id=str(case_id), status="Closed")
     approval_id = body["approvals"][0]["id"]
 
     response = await client.post(f"/api/agent/approvals/{approval_id}/reject", headers=headers)
     assert response.json()["approval"]["status"] == "rejected"
     assert (await client.post(f"/api/agent/approvals/{approval_id}/approve", headers=headers)).status_code == 409
     async with session_maker() as db:
-        assert (await db.execute(select(Task))).first() is None
+        assert (await db.get(RmaCase, case_id)).status == "New"
+
+
+async def test_approval_of_a_removed_action_is_refused(client, session_maker):
+    user_id, headers = await login(client)
+    async with session_maker() as db:
+        approval = ActionApproval(user_id=user_id, tool_name="create_task", arguments={"tasks": []})
+        db.add(approval)
+        await db.commit()
+        approval_id = approval.id
+
+    response = await client.post(f"/api/agent/approvals/{approval_id}/approve", headers=headers)
+
+    assert response.status_code == 422
 
 
 async def test_draft_is_saved_only_after_approval(client, session_maker, script, provider):
@@ -104,9 +123,10 @@ async def test_failed_draft_stays_pending(client, session_maker, script, provide
     assert [item["id"] for item in pending] == [body["approvals"][0]["id"]]
 
 
-async def test_cannot_see_or_resolve_other_users_approvals(client, script):
-    _, other_headers = await login(client, OTHER)
-    body = await propose(client, other_headers, script, "create_task", tasks=[{"title": "A"}, {"title": "B"}])
+async def test_cannot_see_or_resolve_other_users_approvals(client, session_maker, script):
+    other_id, other_headers = await login(client, OTHER)
+    case_id = await make_case(session_maker, other_id)
+    body = await propose(client, other_headers, script, "update_case_status", case_id=str(case_id), status="Closed")
     approval_id = body["approvals"][0]["id"]
     _, headers = await login(client)
 
@@ -123,7 +143,7 @@ async def test_approvals_require_auth(client):
 
 def test_agent_has_no_tool_that_sends_or_deletes():
     names = {tool.__name__ for tool in TOOLS}
-    assert len(names) == 10
+    assert len(names) == 8
     assert not [name for name in names if "send" in name or "delete" in name]
 
 

@@ -22,8 +22,8 @@ const stream = vi.mocked(streamChat)
 const approval = {
   id: 'a1',
   conversation_id: 'c1',
-  tool_name: 'create_task',
-  arguments: { tasks: [{ title: 'One' }, { title: 'Two' }] },
+  tool_name: 'update_case_status',
+  arguments: { case_id: 'k1', number: 7, status: 'Approved' },
   status: 'pending',
   created_at: '',
   resolved_at: null,
@@ -56,20 +56,20 @@ describe('assistant store', () => {
 
   it('streams tool calls, text and the final reply', async () => {
     stream.mockImplementation(async (_body, onEvent) => {
-      onEvent('tool_call', { id: 't1', name: 'get_tasks', args: '{}' })
-      onEvent('tool_result', { id: 't1', name: 'get_tasks', content: '[]' })
+      onEvent('tool_call', { id: 't1', name: 'search_cases', args: '{}' })
+      onEvent('tool_result', { id: 't1', name: 'search_cases', content: '[]' })
       onEvent('text', { delta: 'No ' })
-      onEvent('text', { delta: 'tasks' })
-      onEvent('done', { conversation_id: 'c1', reply: 'No tasks.', approvals: [approval] })
+      onEvent('text', { delta: 'cases' })
+      onEvent('done', { conversation_id: 'c1', reply: 'No cases.', approvals: [approval] })
     })
     const store = useAssistantStore()
 
-    expect(await store.send('  Any tasks?  ')).toBe(true)
-    expect(stream).toHaveBeenCalledWith({ message: 'Any tasks?' }, expect.any(Function))
+    expect(await store.send('  Any cases?  ')).toBe(true)
+    expect(stream).toHaveBeenCalledWith({ message: 'Any cases?' }, expect.any(Function))
     expect(store.items).toEqual([
-      { kind: 'user', text: 'Any tasks?' },
-      { kind: 'tool', id: 't1', name: 'get_tasks', args: '{}', result: '[]' },
-      { kind: 'assistant', text: 'No tasks.' },
+      { kind: 'user', text: 'Any cases?' },
+      { kind: 'tool', id: 't1', name: 'search_cases', args: '{}', result: '[]' },
+      { kind: 'assistant', text: 'No cases.' },
     ])
     expect(store.activeId).toBe('c1')
     expect(store.approvals).toEqual([approval])
@@ -95,7 +95,7 @@ describe('assistant store', () => {
 
   it('treats a stream that ends without a reply as an error', async () => {
     stream.mockImplementation(async (_body, onEvent) => {
-      onEvent('tool_call', { id: 'c1', name: 'update_task', args: '{}' })
+      onEvent('tool_call', { id: 'c1', name: 'update_case_status', args: '{}' })
     })
     const store = useAssistantStore()
 
@@ -125,7 +125,7 @@ describe('assistant store', () => {
   })
 
   it('removes an approval after it is resolved', async () => {
-    post.mockResolvedValue({ data: { approval: { ...approval, status: 'approved' }, result: { task_ids: ['t1', 't2'] } } })
+    post.mockResolvedValue({ data: { approval: { ...approval, status: 'approved' }, result: { status: 'Approved' } } })
     const store = useAssistantStore()
     store.approvals = [approval as never]
     await store.resolve('a1', 'approve')

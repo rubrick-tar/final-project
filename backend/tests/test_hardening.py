@@ -54,7 +54,7 @@ async def auth_headers(client, email="fuzz@example.com"):
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
-@pytest.mark.parametrize("path", ["/api/tasks", "/api/emails"])
+@pytest.mark.parametrize("path", ["/api/cases", "/api/emails"])
 async def test_huge_offset_is_rejected(client, path):
     response = await client.get(path, params={"offset": 10**20}, headers=await auth_headers(client))
 
@@ -63,10 +63,10 @@ async def test_huge_offset_is_rejected(client, path):
 
 @pytest.mark.parametrize(
     "body",
-    [{"title": "a\u0000b"}, {"title": "x", "due_date": "0001-01-01T00:00:00+14:00"}],
+    [{"product": "a\u0000b", "months": 12}],
 )
 async def test_values_postgres_cannot_store_are_rejected_not_500(client, body):
-    response = await client.post("/api/tasks", json=body, headers=await auth_headers(client))
+    response = await client.post("/api/warranty-rules", json=body, headers=await auth_headers(client))
 
     assert response.status_code == 422
 

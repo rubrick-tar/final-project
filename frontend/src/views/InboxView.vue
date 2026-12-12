@@ -17,14 +17,11 @@ import Textarea from 'primevue/textarea'
 import { fromInputDay, localDay, toInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
 import { PAGE_SIZE, useEmailsStore } from '../stores/emails'
-import { useTasksStore } from '../stores/tasks'
 import { useToastStore } from '../stores/toast'
 import { CATEGORIES, PRIORITIES, type ReplyStyle } from '../types/email'
-import type { TaskSuggestion } from '../types/task'
 
 const store = useEmailsStore()
 const toast = useToastStore()
-const tasks = useTasksStore()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function dateFilter(key: 'from' | 'to') {
@@ -54,18 +51,13 @@ const toneOptions = [
 ]
 
 const selection = computed(() => store.items.find((email) => email.id === store.selectedId) ?? null)
-const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'send' | 'tasks'>('')
+const busy = ref<'' | 'summary' | 'spam' | 'classify' | 'reply' | 'draft' | 'send'>('')
 const replyOpen = ref(false)
 const replyStyle = ref<ReplyStyle>('neutral')
 const replyText = ref('')
 const replySubjectText = ref('')
 const confirmVisible = ref(false)
 const classifyingAll = ref(false)
-
-interface Suggestion extends TaskSuggestion {
-  added: boolean
-}
-const suggestions = ref<Suggestion[] | null>(null)
 
 async function run(action: Exclude<typeof busy.value, ''>, task: () => Promise<unknown>, success?: string) {
   busy.value = action
@@ -118,30 +110,6 @@ function generateReply(id: string) {
   })
 }
 
-function extractTasks(id: string) {
-  run('tasks', async () => {
-    suggestions.value = (await store.extractTasks(id)).map((item) => ({ ...item, added: false }))
-  })
-}
-
-async function addTask(emailId: string, item: Suggestion) {
-  const title = item.title.trim()
-  if (!title) return
-  try {
-    await tasks.create({
-      title,
-      description: item.description,
-      priority: item.priority,
-      due_date: item.due_date,
-      source_email_id: emailId,
-    })
-    item.added = true
-    toast.push('Task added.')
-  } catch (e) {
-    toast.push(getErrorMessage(e, 'Could not add the task.'), 'error')
-  }
-}
-
 function saveDraft(id: string) {
   run('draft', () => store.saveDraft(id, replyText.value, subjectToSend()), 'Draft saved to Gmail.')
 }
@@ -159,7 +127,6 @@ watch(
   () => {
     replyOpen.value = false
     replyText.value = ''
-    suggestions.value = null
   },
 )
 
@@ -421,46 +388,10 @@ onBeforeUnmount(() => clearTimeout(timer))
             :disabled="!!busy"
             @click="openReply(store.selected.subject)"
           />
-          <Button
-            v-if="!store.selected.is_spam"
-            label="Create Task"
-            severity="secondary"
-            variant="outlined"
-            :loading="busy === 'tasks'"
-            :disabled="!!busy"
-            @click="extractTasks(store.selected.id)"
-          />
-        </div>
-
-        <div v-if="suggestions" class="rounded-card bg-paper-2 p-4">
-          <h3 class="text-base font-semibold text-ink">Suggested tasks</h3>
-          <p v-if="!suggestions.length" class="mt-1 text-sm text-muted">No tasks found in this email.</p>
-          <ul v-else class="mt-2">
-            <li v-for="(item, index) in suggestions" :key="index" class="flex flex-wrap items-center gap-2 border-b border-rule py-2 last:border-0">
-              <InputText
-                v-model="item.title"
-                maxlength="255"
-                autocomplete="off"
-                :aria-label="`Task title ${index + 1}`"
-                :disabled="item.added"
-                class="min-w-0 flex-1"
-              />
-              <Tag :value="item.priority[0].toUpperCase() + item.priority.slice(1)" severity="secondary" rounded />
-              <span v-if="item.due_date" class="text-xs text-muted">Due {{ item.due_date.slice(0, 10) }}</span>
-              <Button
-                :label="item.added ? 'Added' : 'Add'"
-                severity="secondary"
-                variant="outlined"
-                :disabled="item.added || !item.title.trim()"
-                @click="addTask(store.selected.id, item)"
-              />
-              <p v-if="item.description" class="basis-full whitespace-pre-line pl-4 text-sm text-ink-2 [overflow-wrap:anywhere]">{{ item.description }}</p>
-            </li>
-          </ul>
         </div>
 
         <p v-if="store.selected.is_spam" class="rounded-card bg-paper-2 p-4 text-sm text-ink-2">
-          Gmail marked this message as spam. Replying and creating tasks are turned off, and the assistant does not see it. Use Not spam if it is a real message.
+          Gmail marked this message as spam. Replying is turned off, and the assistant does not see it. Use Not spam if it is a real message.
         </p>
 
         <form v-if="replyOpen && !store.selected.is_spam" class="space-y-3 rounded-card bg-paper-2 p-4" @submit.prevent>

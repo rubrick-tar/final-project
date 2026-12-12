@@ -1,10 +1,3 @@
-export interface TaskStats {
-  total: number
-  overdue: number
-  by_status: Record<string, number>
-  by_priority: Record<string, number>
-}
-
 export interface EmailStats {
   total: number
   unread: number

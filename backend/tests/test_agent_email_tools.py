@@ -135,7 +135,7 @@ async def test_agent_does_not_see_spam(client, session_maker, script):
     await mark_spam(session_maker, junk)
 
     assert [item["id"] for item in await run(client, headers, script, "search_emails")] == [str(normal)]
-    for tool in ("get_email_details", "summarize_email", "generate_reply", "extract_tasks"):
+    for tool in ("get_email_details", "summarize_email", "generate_reply"):
         assert await run(client, headers, script, tool, email_id=str(junk)) == "Email not found."
     assert script.llm.calls == 0
 
