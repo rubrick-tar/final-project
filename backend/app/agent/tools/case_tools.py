@@ -1,17 +1,27 @@
 import uuid
+from datetime import UTC, datetime, timedelta
+from email.utils import parseaddr
+from types import SimpleNamespace
 
 from pydantic_ai import RunContext
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from app.agent.deps import AgentDeps
-from app.models import CaseEmail, Email, RmaCase
+from app.models import CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
 from app.services.approvals import request_approval
+from app.services.case_extraction import _date as parse_date
 from app.services.cases import STATUSES
+from app.services.warranty import add_months, check_warranty, find_rule
 
 CASE_NOT_FOUND = "Case not found."
 MAX_RESULTS = 20
 HISTORY_LIMIT = 10
 SNIPPET_CHARS = 300
+FINISHED_STATUSES = ("Resolved", "Closed", "Rejected")
+OPEN_CASES_LIMIT = 200
+STALE_DAYS = 7
+ENDING_DAYS = 30
+TERM_ONLY_NOTE = "Only the warranty term was checked. The serial number and proof of purchase still have to be provided."
 
 
 def _summary(case: RmaCase) -> dict:
@@ -115,4 +125,108 @@ async def update_case_status(ctx: RunContext[AgentDeps], case_id: str, status: s
     )
 
 
-CASE_TOOLS = [search_cases, get_case, update_case_status]
+async def _rules(ctx: RunContext[AgentDeps]) -> list[WarrantyRule]:
+    return list((await ctx.deps.db.execute(select(WarrantyRule).where(WarrantyRule.user_id == ctx.deps.user_id))).scalars())
+
+
+async def check_warranty_for(ctx: RunContext[AgentDeps], product: str, purchase_date: str, model: str = "") -> dict | str:
+    """Check whether the warranty term of a product is likely still active, even when there is no case, using the user's warranty rules. The result is preliminary, not a decision. If the user did not give the full purchase date with the year, ask for it instead of guessing.
+
+    Args:
+        product: The kind of product with the brand if known, for example "ноутбук Lenovo" or "laptop".
+        purchase_date: The purchase date as YYYY-MM-DD.
+        model: The model, if known.
+    """
+    bought = parse_date(purchase_date)
+    if bought is None:
+        return "Give the purchase date as YYYY-MM-DD."
+    today = datetime.now(UTC).date()
+    item = SimpleNamespace(
+        product_name=product.strip()[:255] or None,
+        product_model=model.strip()[:255] or None,
+        serial_number="provided",
+        purchase_date=bought,
+        proof_of_purchase=True,
+        issue_description="provided",
+    )
+    result = check_warranty(item, await _rules(ctx), today)
+    return {"status": result.status, "reasons": result.reasons, "checked_on": today.isoformat(), "note": TERM_ONLY_NOTE}
+
+
+async def _last_emails(ctx: RunContext[AgentDeps], case_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[bool, datetime]]:
+    rows = await ctx.deps.db.execute(
+        select(CaseEmail.case_id, Email.sender, Email.received_at, ConnectedAccount.email_address)
+        .join(Email, Email.id == CaseEmail.email_id)
+        .join(ConnectedAccount, ConnectedAccount.id == Email.connected_account_id)
+        .where(Email.user_id == ctx.deps.user_id, CaseEmail.case_id.in_(case_ids))
+        .order_by(Email.received_at, Email.id)
+    )
+    return {
+        case_id: (parseaddr(sender)[1].lower() == address.lower(), received_at)
+        for case_id, sender, received_at, address in rows
+    }
+
+
+def _warranty_end(case: RmaCase, rules: list[WarrantyRule]):
+    months = {rule.months for rule in find_rule(case, rules)}
+    if case.purchase_date is None or len(months) != 1:
+        return None
+    return add_months(case.purchase_date, months.pop())
+
+
+async def get_attention_list(ctx: RunContext[AgentDeps], min_days_waiting: int = 0) -> dict:
+    """List what needs the user's attention today: open cases where the customer wrote last and waits for a reply, cases waiting too long for the customer's answer, cases whose warranty ends within 30 days, cases that need a manual warranty review, and the number of emails not yet scanned for cases. Use it when the user asks what to do today or what needs attention.
+
+    Args:
+        min_days_waiting: Only list customers who have waited for a reply at least this many days. 0 lists all of them.
+    """
+    db, user_id = ctx.deps.db, ctx.deps.user_id
+    now = datetime.now(UTC)
+    today = now.date()
+    cases = list(
+        (
+            await db.execute(
+                select(RmaCase)
+                .where(RmaCase.user_id == user_id, RmaCase.status.not_in(FINISHED_STATUSES))
+                .order_by(RmaCase.number)
+                .limit(OPEN_CASES_LIMIT)
+            )
+        ).scalars()
+    )
+    last = await _last_emails(ctx, [case.id for case in cases])
+    rules = await _rules(ctx)
+    awaiting, stale, ending, review = [], [], [], []
+    for case in cases:
+        if case.status == "Waiting for Information":
+            days = max((now - case.updated_at).days, 0)
+            if days >= STALE_DAYS:
+                stale.append({**_summary(case), "days_without_answer": days})
+        else:
+            own, received = last.get(case.id, (False, case.created_at))
+            days = max((now - received).days, 0)
+            if not own and days >= max(min_days_waiting, 0):
+                awaiting.append({**_summary(case), "days_waiting": days})
+        if case.warranty_status == "Requires Manual Review":
+            review.append(_summary(case))
+        ends = _warranty_end(case, rules) if case.warranty_status != "Expired" else None
+        if ends is not None and today <= ends <= today + timedelta(days=ENDING_DAYS):
+            ending.append({**_summary(case), "warranty_ends": ends.isoformat()})
+    unscanned = await db.scalar(
+        select(func.count())
+        .select_from(Email)
+        .where(Email.user_id == user_id, Email.is_spam.is_(False), Email.case_checked_at.is_(None))
+    )
+    awaiting.sort(key=lambda item: -item["days_waiting"])
+    stale.sort(key=lambda item: -item["days_without_answer"])
+    ending.sort(key=lambda item: item["warranty_ends"])
+    return {
+        "today": today.isoformat(),
+        "awaiting_reply": awaiting[:MAX_RESULTS],
+        "waiting_for_customer_too_long": stale[:MAX_RESULTS],
+        "warranty_ends_soon": ending[:MAX_RESULTS],
+        "needs_manual_review": review[:MAX_RESULTS],
+        "unscanned_emails": unscanned,
+    }
+
+
+CASE_TOOLS = [search_cases, get_case, update_case_status, check_warranty_for, get_attention_list]

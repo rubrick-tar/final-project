@@ -29,6 +29,8 @@ const toolLabels: Record<string, string> = {
   search_cases: 'Searched cases',
   get_case: 'Opened a case',
   update_case_status: 'Proposed a status change',
+  check_warranty_for: 'Checked a warranty',
+  get_attention_list: 'Checked what needs attention',
 }
 
 

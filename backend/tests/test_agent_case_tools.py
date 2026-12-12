@@ -1,6 +1,11 @@
-from sqlalchemy import select
+from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
 
-from app.models import ActionApproval, CaseEmail, RmaCase
+from sqlalchemy import select, update
+
+from app.core.encryption import encrypt_token
+from app.models import ActionApproval, CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
+from app.services.warranty import add_months
 from tests.test_agent_email_tools import run, script
 from tests.helpers import OTHER, add_email, login
 
@@ -92,3 +97,123 @@ async def test_status_change_rejects_unknown_status_and_foreign_case(client, ses
     assert await run(client, headers, script, "update_case_status", case_id=str(foreign), status="Closed") == "Case not found."
     async with session_maker() as db:
         assert (await db.execute(select(ActionApproval))).first() is None
+
+
+async def add_rule(session_maker, user_id, product, months):
+    async with session_maker() as db:
+        db.add(WarrantyRule(user_id=user_id, product=product, months=months))
+        await db.commit()
+
+
+async def test_check_warranty_for_uses_own_rules(client, session_maker, script):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    await add_rule(session_maker, user_id, "ноутбук", 12)
+    await add_rule(session_maker, other_id, "принтер", 24)
+    recent = (date.today() - timedelta(days=30)).isoformat()
+
+    active = await run(client, headers, script, "check_warranty_for", product="ноутбук Lenovo", purchase_date=recent)
+    expired = await run(client, headers, script, "check_warranty_for", product="ноутбук", purchase_date="2001-01-10")
+    foreign = await run(client, headers, script, "check_warranty_for", product="принтер", purchase_date=recent)
+
+    assert active["status"] == "Potentially Eligible" and "12-month" in active["reasons"][0]
+    assert active["checked_on"] and "serial number" in active["note"]
+    assert expired["status"] == "Expired"
+    assert foreign["status"] == "Requires Manual Review"
+
+
+async def test_check_warranty_for_rejects_bad_or_future_dates(client, session_maker, script):
+    user_id, headers = await login(client)
+    await add_rule(session_maker, user_id, "ноутбук", 12)
+    future = (date.today() + timedelta(days=5)).isoformat()
+
+    bad = await run(client, headers, script, "check_warranty_for", product="ноутбук", purchase_date="10 березня")
+    ahead = await run(client, headers, script, "check_warranty_for", product="ноутбук", purchase_date=future)
+    dotted = await run(client, headers, script, "check_warranty_for", product="ноутбук", purchase_date="10.01.2001")
+
+    assert bad == "Give the purchase date as YYYY-MM-DD."
+    assert ahead["status"] == "Requires Manual Review"
+    assert dotted["status"] == "Expired"
+
+
+async def link_email(session_maker, user_id, case_id, sender, days_ago, own_address="desk@example.com", message_id=None):
+    async with session_maker() as db:
+        account = await db.scalar(
+            select(ConnectedAccount).where(ConnectedAccount.user_id == user_id, ConnectedAccount.email_address == own_address)
+        )
+        if account is None:
+            account = ConnectedAccount(user_id=user_id, email_address=own_address, encrypted_access_token=encrypt_token("a"))
+            db.add(account)
+            await db.flush()
+        email = Email(
+            user_id=user_id,
+            connected_account_id=account.id,
+            provider_message_id=message_id or uuid4().hex,
+            sender=sender,
+            subject="Case",
+            received_at=datetime.now(timezone.utc) - timedelta(days=days_ago),
+            case_checked_at=datetime.now(timezone.utc),
+        )
+        db.add(email)
+        await db.flush()
+        db.add(CaseEmail(case_id=case_id, email_id=email.id))
+        await db.commit()
+
+
+async def test_attention_lists_customers_waiting_for_a_reply(client, session_maker, script):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    waiting = await add_case(session_maker, user_id, 1, customer_name="Anna")
+    answered = await add_case(session_maker, user_id, 2, customer_name="Bohdan")
+    fresh = await add_case(session_maker, user_id, 3, customer_name="Olena")
+    closed = await add_case(session_maker, user_id, 4, status="Closed")
+    foreign = await add_case(session_maker, other_id, 1)
+    await link_email(session_maker, user_id, waiting, "Anna <anna@example.com>", 5)
+    await link_email(session_maker, user_id, answered, "bohdan@example.com", 6)
+    await link_email(session_maker, user_id, answered, "Desk <DESK@example.com>", 4)
+    await link_email(session_maker, user_id, fresh, "olena@example.com", 0)
+    await link_email(session_maker, user_id, closed, "x@example.com", 9)
+    await link_email(session_maker, other_id, foreign, "y@example.com", 9)
+
+    every = await run(client, headers, script, "get_attention_list")
+    older = await run(client, headers, script, "get_attention_list", min_days_waiting=2)
+
+    assert [(c["number"], c["days_waiting"]) for c in every["awaiting_reply"]] == [(1, 5), (3, 0)]
+    assert [c["number"] for c in older["awaiting_reply"]] == [1]
+    assert every["today"] == datetime.now(timezone.utc).date().isoformat()
+
+
+async def test_attention_lists_stale_review_and_ending_warranty(client, session_maker, script):
+    user_id, headers = await login(client)
+    await add_rule(session_maker, user_id, "ноутбук", 12)
+    today = datetime.now(timezone.utc).date()
+    stale = await add_case(session_maker, user_id, 1, status="Waiting for Information")
+    await add_case(session_maker, user_id, 2, status="Waiting for Information")
+    await add_case(session_maker, user_id, 3, warranty_status="Requires Manual Review")
+    await add_case(session_maker, user_id, 4, product_name="ноутбук", purchase_date=add_months(today, -12) + timedelta(days=10))
+    await add_case(session_maker, user_id, 5, product_name="ноутбук", purchase_date=add_months(today, -6))
+    await add_case(
+        session_maker, user_id, 6, status="Closed", product_name="ноутбук", purchase_date=add_months(today, -12) + timedelta(days=3)
+    )
+    async with session_maker() as db:
+        await db.execute(
+            update(RmaCase).where(RmaCase.id == stale).values(updated_at=datetime.now(timezone.utc) - timedelta(days=8))
+        )
+        await db.commit()
+    await add_email(session_maker, user_id)
+
+    result = await run(client, headers, script, "get_attention_list")
+
+    assert [(c["number"], c["days_without_answer"]) for c in result["waiting_for_customer_too_long"]] == [(1, 8)]
+    assert [c["number"] for c in result["needs_manual_review"]] == [3]
+    assert [c["number"] for c in result["warranty_ends_soon"]] == [4]
+    assert result["warranty_ends_soon"][0]["warranty_ends"] == (today + timedelta(days=10)).isoformat()
+    assert result["unscanned_emails"] == 1
+
+
+async def test_attention_list_is_empty_for_a_new_user(client, script):
+    _, headers = await login(client)
+
+    result = await run(client, headers, script, "get_attention_list")
+
+    assert result["awaiting_reply"] == [] and result["warranty_ends_soon"] == [] and result["unscanned_emails"] == 0
