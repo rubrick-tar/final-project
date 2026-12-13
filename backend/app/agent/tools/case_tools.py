@@ -2,15 +2,18 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
 from types import SimpleNamespace
+from typing import Literal
 
 from pydantic_ai import RunContext
 from sqlalchemy import func, or_, select
 
 from app.agent.deps import AgentDeps
+from app.llm.provider import LLMError, LLMRateLimitError
 from app.models import CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
+from app.services import email_reply
 from app.services.approvals import request_approval
 from app.services.case_extraction import _date as parse_date
-from app.services.cases import STATUSES
+from app.services.cases import MISSING_LABELS, STATUSES, case_context
 from app.services.warranty import add_months, check_warranty, find_rule
 
 CASE_NOT_FOUND = "Case not found."
@@ -21,6 +24,7 @@ FINISHED_STATUSES = ("Resolved", "Closed", "Rejected")
 OPEN_CASES_LIMIT = 200
 STALE_DAYS = 7
 ENDING_DAYS = 30
+BATCH_LIMIT = 10
 TERM_ONLY_NOTE = "Only the warranty term was checked. The serial number and proof of purchase still have to be provided."
 
 
@@ -229,4 +233,89 @@ async def get_attention_list(ctx: RunContext[AgentDeps], min_days_waiting: int =
     }
 
 
-CASE_TOOLS = [search_cases, get_case, update_case_status, check_warranty_for, get_attention_list]
+async def _email_to_answer(ctx: RunContext[AgentDeps], case_id: uuid.UUID) -> Email | None:
+    rows = await ctx.deps.db.execute(
+        select(Email, ConnectedAccount.email_address)
+        .join(CaseEmail, CaseEmail.email_id == Email.id)
+        .join(ConnectedAccount, ConnectedAccount.id == Email.connected_account_id)
+        .where(CaseEmail.case_id == case_id, Email.user_id == ctx.deps.user_id, Email.is_spam.is_(False))
+        .order_by(Email.received_at.desc(), Email.id)
+        .limit(1)
+    )
+    row = rows.first()
+    if row is None or parseaddr(row[0].sender)[1].lower() == row[1].lower():
+        return None
+    return row[0]
+
+
+async def draft_info_requests(
+    ctx: RunContext[AgentDeps],
+    missing: str = "",
+    style: Literal["formal", "neutral", "friendly"] = "neutral",
+    limit: int = BATCH_LIMIT,
+) -> dict | str:
+    """Write replies to the customers of open cases that miss information, each asking for exactly the missing items, and propose to save all of them as Gmail drafts in one approval. Only cases where the customer wrote last are included. Nothing is saved or sent until the user approves.
+
+    Args:
+        missing: Only cases missing this item: serial_number, purchase_date, proof_of_purchase, product_model or issue_description. Leave empty for any missing item.
+        style: The tone of the replies.
+        limit: How many cases to include, from 1 to 10.
+    """
+    if missing and missing not in MISSING_LABELS:
+        return "Unknown item. Use one of: " + ", ".join(MISSING_LABELS) + "."
+    cases = (
+        await ctx.deps.db.execute(
+            select(RmaCase)
+            .where(
+                RmaCase.user_id == ctx.deps.user_id,
+                RmaCase.status.not_in((*FINISHED_STATUSES, "Waiting for Information")),
+            )
+            .order_by(RmaCase.number)
+            .limit(OPEN_CASES_LIMIT)
+        )
+    ).scalars()
+    drafts, failed = [], []
+    busy = False
+    for case in cases:
+        items = case.missing_info or []
+        if len(drafts) >= max(1, min(limit, BATCH_LIMIT)):
+            break
+        if not items or (missing and missing not in items):
+            continue
+        email = await _email_to_answer(ctx, case.id)
+        if email is None:
+            continue
+        try:
+            body = await email_reply.generate_reply(email, style, ctx.deps.llm, await case_context(ctx.deps.db, email))
+        except LLMRateLimitError:
+            busy = True
+            break
+        except LLMError:
+            failed.append(case.number)
+            continue
+        drafts.append(
+            {
+                "case_id": str(case.id),
+                "number": case.number,
+                "email_id": str(email.id),
+                "customer": case.customer_name or case.customer_email or email.sender,
+                "missing": [MISSING_LABELS.get(item, item) for item in items],
+                "body": body,
+            }
+        )
+    if not drafts:
+        if busy:
+            return "The AI service is busy. Try again in a minute."
+        return "No open case where the customer wrote last is missing this information."
+    approval = await request_approval(ctx.deps, "save_email_drafts", {"drafts": drafts})
+    return {**approval, "cases": [draft["number"] for draft in drafts], "failed": failed, "stopped_by_limit": busy}
+
+
+CASE_TOOLS = [
+    search_cases,
+    get_case,
+    update_case_status,
+    check_warranty_for,
+    get_attention_list,
+    draft_info_requests,
+]

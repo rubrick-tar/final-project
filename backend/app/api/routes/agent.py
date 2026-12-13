@@ -26,6 +26,7 @@ from app.schemas.agent import (
 )
 from app.services import agent_chat, approvals
 from app.services.cases import STATUSES
+from app.services.email_reply import MAX_REPLY_CHARS
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -153,6 +154,21 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Approval has invalid arguments")
         case.status = arguments["status"]
         return {"case_id": str(case.id), "status": case.status}
+    if approval.tool_name == "save_email_drafts":
+        drafts = arguments.get("drafts")
+        if not isinstance(drafts, list) or not all(isinstance(item, dict) for item in drafts):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Approval has invalid arguments")
+        saved, failed = [], []
+        for item in drafts:
+            body = str(item.get("body", "")).strip()
+            try:
+                if not body or len(body) > MAX_REPLY_CHARS:
+                    raise ValueError("invalid body")
+                email = await get_owned_email(db, UUID(str(item.get("email_id"))), user)
+                saved.append({"number": item.get("number"), "draft_id": await reply_via_provider(db, email, body, send=False)})
+            except (HTTPException, ValueError):
+                failed.append(item.get("number"))
+        return {"saved": saved, "failed": failed}
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown action")
 
 

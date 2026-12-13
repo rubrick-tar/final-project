@@ -4,12 +4,14 @@ from uuid import uuid4
 from sqlalchemy import select, update
 
 from app.core.encryption import encrypt_token
+from app.llm.provider import LLMRateLimitError
 from app.models import ActionApproval, CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
 from app.services.warranty import add_months
 from tests.test_agent_email_tools import run, script
 from tests.helpers import OTHER, add_email, login
+from tests.test_email_draft import provider
 
-__all__ = ["script"]
+__all__ = ["provider", "script"]
 
 
 async def add_case(session_maker, user_id, number=1, **fields):
@@ -217,3 +219,99 @@ async def test_attention_list_is_empty_for_a_new_user(client, script):
     result = await run(client, headers, script, "get_attention_list")
 
     assert result["awaiting_reply"] == [] and result["warranty_ends_soon"] == [] and result["unscanned_emails"] == 0
+
+
+async def test_batch_info_requests_wait_for_one_approval(client, session_maker, script, provider):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    asks = await add_case(session_maker, user_id, 1, customer_name="Anna", missing_info=["serial_number"])
+    proof = await add_case(session_maker, user_id, 2, missing_info=["proof_of_purchase"])
+    replied = await add_case(session_maker, user_id, 3, missing_info=["serial_number"])
+    waiting = await add_case(session_maker, user_id, 4, status="Waiting for Information", missing_info=["serial_number"])
+    complete = await add_case(session_maker, user_id, 5, missing_info=[])
+    await add_case(session_maker, user_id, 6, missing_info=["serial_number"])
+    foreign = await add_case(session_maker, other_id, 1, missing_info=["serial_number"])
+    await link_email(session_maker, user_id, asks, "anna@example.com", 2)
+    await link_email(session_maker, user_id, proof, "petro@example.com", 2)
+    await link_email(session_maker, user_id, replied, "ivan@example.com", 3)
+    await link_email(session_maker, user_id, replied, "desk@example.com", 1)
+    await link_email(session_maker, user_id, waiting, "olha@example.com", 2)
+    await link_email(session_maker, user_id, complete, "maria@example.com", 2)
+    await link_email(session_maker, other_id, foreign, "x@example.com", 2)
+
+    result = await run(client, headers, script, "draft_info_requests", missing="serial_number")
+
+    assert result["status"] == "pending_approval" and result["cases"] == [1]
+    assert provider.calls == []
+    async with session_maker() as db:
+        approval = (await db.execute(select(ActionApproval))).scalar_one()
+    [draft] = approval.arguments["drafts"]
+    assert draft["number"] == 1 and draft["customer"] == "Anna" and draft["missing"] == ["serial number"]
+    assert draft["body"] == "Short summary."
+
+    approved = await client.post(f"/api/agent/approvals/{approval.id}/approve", headers=headers)
+
+    assert approved.status_code == 200
+    assert approved.json()["result"] == {"saved": [{"number": 1, "draft_id": "d1"}], "failed": []}
+    assert [call[2] for call in provider.calls] == ["Short summary."]
+
+
+async def test_batch_without_filter_takes_any_missing_item(client, session_maker, script):
+    user_id, headers = await login(client)
+    first = await add_case(session_maker, user_id, 1, missing_info=["serial_number"])
+    second = await add_case(session_maker, user_id, 2, missing_info=["proof_of_purchase"])
+    await link_email(session_maker, user_id, first, "a@example.com", 1)
+    await link_email(session_maker, user_id, second, "b@example.com", 1)
+
+    every = await run(client, headers, script, "draft_info_requests")
+    one = await run(client, headers, script, "draft_info_requests", limit=1)
+
+    assert every["cases"] == [1, 2] and one["cases"] == [1]
+
+
+async def test_batch_with_nothing_to_ask_or_bad_item(client, session_maker, script):
+    _, headers = await login(client)
+
+    empty = await run(client, headers, script, "draft_info_requests")
+    unknown = await run(client, headers, script, "draft_info_requests", missing="colour")
+
+    assert empty.startswith("No open case")
+    assert unknown.startswith("Unknown item.")
+    async with session_maker() as db:
+        assert (await db.execute(select(ActionApproval))).scalars().all() == []
+
+
+async def test_batch_stops_when_the_ai_service_is_busy(client, session_maker, script):
+    user_id, headers = await login(client)
+    case_id = await add_case(session_maker, user_id, 1, missing_info=["serial_number"])
+    await link_email(session_maker, user_id, case_id, "a@example.com", 1)
+    script.llm.error = LLMRateLimitError("busy")
+
+    result = await run(client, headers, script, "draft_info_requests")
+
+    assert result == "The AI service is busy. Try again in a minute."
+
+
+async def test_batch_approval_skips_foreign_or_broken_drafts(client, session_maker, provider):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    own = await add_email(session_maker, user_id, "own")
+    foreign = await add_email(session_maker, other_id, "foreign")
+    drafts = [
+        {"number": 1, "email_id": str(own), "body": "Please send the serial number."},
+        {"number": 2, "email_id": str(foreign), "body": "Leak"},
+        {"number": 3, "email_id": "nope", "body": "Bad id"},
+        {"number": 4, "email_id": str(own), "body": "   "},
+    ]
+    async with session_maker() as db:
+        good = ActionApproval(user_id=user_id, tool_name="save_email_drafts", arguments={"drafts": drafts})
+        broken = ActionApproval(user_id=user_id, tool_name="save_email_drafts", arguments={"drafts": "all"})
+        db.add_all([good, broken])
+        await db.commit()
+
+    result = await client.post(f"/api/agent/approvals/{good.id}/approve", headers=headers)
+    invalid = await client.post(f"/api/agent/approvals/{broken.id}/approve", headers=headers)
+
+    assert result.json()["result"] == {"saved": [{"number": 1, "draft_id": "d1"}], "failed": [2, 3, 4]}
+    assert [call[2] for call in provider.calls] == ["Please send the serial number."]
+    assert invalid.status_code == 422

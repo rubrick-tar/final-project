@@ -31,12 +31,26 @@ const toolLabels: Record<string, string> = {
   update_case_status: 'Proposed a status change',
   check_warranty_for: 'Checked a warranty',
   get_attention_list: 'Checked what needs attention',
+  draft_info_requests: 'Prepared replies asking for missing information',
 }
 
+
+interface BatchDraft {
+  number: number
+  customer: string
+  missing: string[]
+  body: string
+}
+
+function draftsOf(approval: Approval): BatchDraft[] {
+  const drafts = approval.arguments.drafts
+  return Array.isArray(drafts) ? (drafts as BatchDraft[]) : []
+}
 
 function approvalTitle(approval: Approval) {
   if (approval.tool_name === 'save_email_draft') return 'Save this reply as a Gmail draft?'
   if (approval.tool_name === 'update_case_status') return 'Change the status of this case?'
+  if (approval.tool_name === 'save_email_drafts') return `Save ${draftsOf(approval).length} replies as Gmail drafts?`
   return `Allow ${approval.tool_name}?`
 }
 
@@ -175,6 +189,13 @@ onMounted(() => store.loadConversations())
         <p v-else-if="approval.tool_name === 'update_case_status'" class="mt-2 text-sm text-ink-2">
           Case #{{ approval.arguments.number }} will be set to {{ approval.arguments.status }}.
         </p>
+        <ul v-else-if="approval.tool_name === 'save_email_drafts'" class="mt-2 max-h-80 space-y-3 overflow-auto">
+          <li v-for="draft in draftsOf(approval)" :key="draft.number" class="rounded-2xl bg-paper-2 p-3 text-sm">
+            <p class="font-medium text-ink">Case #{{ draft.number }} · {{ draft.customer }}</p>
+            <p class="text-ink-2">Asks for: {{ draft.missing.join(', ') }}</p>
+            <p class="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{{ draft.body }}</p>
+          </li>
+        </ul>
         <div class="mt-3 flex justify-end gap-2">
           <Button label="Reject" severity="secondary" variant="outlined" :disabled="!!resolving" @click="resolve(approval, 'reject')" />
           <Button label="Approve" :loading="resolving === approval.id" :disabled="!!resolving" @click="resolve(approval, 'approve')" />
