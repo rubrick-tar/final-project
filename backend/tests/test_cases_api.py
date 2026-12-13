@@ -153,3 +153,66 @@ async def test_scan_validates_limit(client):
     _, headers = await register_and_login(client, USER)
 
     assert (await client.post("/api/cases/scan?limit=21", headers=headers)).status_code == 422
+
+
+EDIT = {"product_name": "laser printer", "product_model": "HL-1110", "serial_number": "E73512K4N901", "purchase_date": "2099-01-01"}
+
+
+async def test_edit_changes_fields_and_recalculates_the_warranty(client, session_maker):
+    from datetime import date
+
+    from app.models import WarrantyRule
+
+    user_id, headers = await register_and_login(client, USER)
+    case_id = await add_case(session_maker, user_id, 1, product_name="printer", warranty_status="Insufficient Information")
+    async with session_maker() as session:
+        session.add(WarrantyRule(user_id=user_id, product="printer", months=120))
+        await session.commit()
+    body = {**EDIT, "purchase_date": date.today().isoformat(), "proof_of_purchase": True, "issue_description": "Red light"}
+
+    response = await client.patch(f"/api/cases/{case_id}", json=body, headers=headers)
+    detail = (await client.get(f"/api/cases/{case_id}", headers=headers)).json()
+
+    assert response.status_code == 200
+    assert response.json()["serial_number"] == "E73512K4N901" and response.json()["warranty_status"] == "Potentially Eligible"
+    assert detail["missing_info"] == [] and detail["proof_of_purchase"] is True
+
+
+async def test_edit_changes_only_the_fields_that_were_sent(client, session_maker):
+    user_id, headers = await register_and_login(client, USER)
+    case_id = await add_case(session_maker, user_id, 1, customer_name="Anna", serial_number="OLD", proof_of_purchase=True)
+
+    response = await client.patch(f"/api/cases/{case_id}", json={"serial_number": "  NEW1  "}, headers=headers)
+
+    assert response.json()["serial_number"] == "NEW1"
+    assert response.json()["customer_name"] == "Anna" and response.json()["proof_of_purchase"] is True
+
+
+async def test_edit_can_clear_a_field_with_blank_or_null(client, session_maker):
+    user_id, headers = await register_and_login(client, USER)
+    case_id = await add_case(session_maker, user_id, 1, serial_number="S1", product_model="M1", proof_of_purchase=True)
+
+    response = await client.patch(f"/api/cases/{case_id}", json={"serial_number": "   ", "product_model": None, "proof_of_purchase": None}, headers=headers)
+
+    assert response.json()["serial_number"] is None and response.json()["product_model"] is None
+    assert response.json()["proof_of_purchase"] is True
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"customer_email": "not-an-email"}, {"purchase_date": "13.12.2026"}, {"serial_number": "x" * 129}, {"status": "Closed"}, {"number": 5}],
+)
+async def test_edit_rejects_invalid_or_unknown_fields(client, session_maker, body):
+    user_id, headers = await register_and_login(client, USER)
+    case_id = await add_case(session_maker, user_id, 1)
+
+    assert (await client.patch(f"/api/cases/{case_id}", json=body, headers=headers)).status_code == 422
+
+
+async def test_edit_is_private_and_needs_authentication(client, session_maker):
+    user_id, _ = await register_and_login(client, USER)
+    _, other = await register_and_login(client, OTHER_USER)
+    case_id = await add_case(session_maker, user_id, 1, serial_number="MINE")
+
+    assert (await client.patch(f"/api/cases/{case_id}", json={"serial_number": "X"})).status_code == 401
+    assert (await client.patch(f"/api/cases/{case_id}", json={"serial_number": "X"}, headers=other)).status_code == 404

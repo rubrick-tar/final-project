@@ -9,6 +9,7 @@ from pydantic import BaseModel, ValidationError
 from app.agent.prompt_loader import load_prompt, wrap_untrusted_email
 from app.llm.provider import ChatMessage, LLMError, LLMProvider
 from app.models import Email
+from app.services.email_text import email_text
 
 CASE_TYPES = (
     "Warranty Claim",
@@ -22,7 +23,6 @@ CaseType = Literal[
     "Warranty Claim", "Return Request", "Repair Status Inquiry", "Replacement Request", "Warranty Inquiry", "Other"
 ]
 CASE_CREATING_TYPES = CASE_TYPES[:4]
-MAX_TEXT_CHARS = 6000
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 EMPTY_VALUES = {"", "null", "none", "n/a", "na", "unknown", "-", "не вказано", "невідомо"}
 EMAIL_ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -82,11 +82,6 @@ def _flag(value: object) -> bool:
 
 def _compact(text: str) -> str:
     return re.sub(r"[\s\-_./]", "", text).lower()
-
-
-def email_text(email: Email) -> str:
-    body = (email.body or email.snippet or "")[:MAX_TEXT_CHARS]
-    return f"From: {email.sender}\nSubject: {email.subject}\n\n{body}"
 
 
 def parse_extraction(text: str, source: str, sender: str) -> CaseExtraction:

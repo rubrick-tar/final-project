@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { fromInputDay } from '../services/dates'
 import { getErrorMessage } from '../services/errors'
-import type { Email, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
+import type { Email, EmailDetail, EmailFilters, EmailPage, ReplyStyle } from '../types/email'
 
 export const PAGE_SIZE = 25
 
@@ -26,6 +26,8 @@ export const useEmailsStore = defineStore('emails', () => {
   const error = ref('')
   const filters = ref<EmailFilters>(emptyFilters())
   const selectedId = ref<string | null>(null)
+  const body = ref<string | null>(null)
+  const bodyLoading = ref(false)
   let requestId = 0
 
   const selected = computed(() => items.value.find((e) => e.id === selectedId.value) ?? null)
@@ -83,8 +85,19 @@ export const useEmailsStore = defineStore('emails', () => {
     }
   }
 
-  function select(id: string | null) {
+  async function select(id: string | null) {
     selectedId.value = id
+    body.value = null
+    bodyLoading.value = id !== null
+    if (id === null) return
+    try {
+      const { data } = await api.get<EmailDetail>(`/emails/${id}`)
+      if (selectedId.value === id) body.value = data.body
+    } catch {
+      body.value = null
+    } finally {
+      if (selectedId.value === id) bodyLoading.value = false
+    }
   }
 
   function update(id: string, changes: Partial<Email>) {
@@ -131,6 +144,8 @@ export const useEmailsStore = defineStore('emails', () => {
     resetFilters,
     selectedId,
     selected,
+    body,
+    bodyLoading,
     load,
     sync,
     select,

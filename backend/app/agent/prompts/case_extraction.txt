@@ -21,5 +21,7 @@ Extract these fields. Use the exact value written in the email. If a value is no
 - issue_description: one or two sentences describing the problem, in the language of the email.
 - desired_resolution: what the customer wants, in one short sentence, in the language of the email.
 
+Customers often write in a hurry: with typos, abbreviations, a mix of Ukrainian and English, several topics in one message, or details scattered across the text. Read the whole email before answering, collect each value wherever it appears, and choose the request type by the main thing the customer asks for. If the email mentions several products, describe the one the customer needs help with. Quoted earlier messages and signatures are not part of the request.
+
 Respond with JSON only, in this exact shape, with no extra text:
 {"case_type": "<one type from the list>", "customer_name": null, "customer_email": null, "product_name": null, "product_model": null, "serial_number": null, "purchase_date": null, "has_proof_of_purchase": false, "issue_description": null, "desired_resolution": null}

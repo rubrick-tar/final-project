@@ -113,4 +113,39 @@ describe('cases store', () => {
     expect(store.scanning).toBe(false)
     expect(get).toHaveBeenCalled()
   })
+
+  it('saves the edited fields and refreshes the case with the new warranty notes', async () => {
+    const changes = {
+      customer_name: 'Anna',
+      customer_email: '',
+      product_name: 'laser printer',
+      product_model: 'HL-1110',
+      serial_number: 'E73512K4N901',
+      purchase_date: '2026-03-15',
+      proof_of_purchase: true,
+      issue_description: 'Red light',
+      desired_resolution: '',
+    }
+    get.mockResolvedValueOnce({ data: { ...item('1', 1), warranty_reasons: [], missing_info: [], emails: [] } })
+    patch.mockResolvedValue({ data: { ...item('1', 1), serial_number: 'E73512K4N901' } })
+    get.mockResolvedValueOnce({
+      data: { ...item('1', 1), serial_number: 'E73512K4N901', warranty_reasons: ['ok'], missing_info: [], emails: [] },
+    })
+    const store = useCasesStore()
+    await store.loadDetail('1')
+    await store.updateCase('1', changes)
+    expect(patch).toHaveBeenCalledWith('/cases/1', changes)
+    expect(store.detail?.serial_number).toBe('E73512K4N901')
+    expect(store.detail?.warranty_reasons).toEqual(['ok'])
+    expect(store.detailLoading).toBe(false)
+  })
+
+  it('keeps the case unchanged when saving fails', async () => {
+    get.mockResolvedValueOnce({ data: { ...item('1', 1), warranty_reasons: [], missing_info: [], emails: [] } })
+    patch.mockRejectedValue(new Error('invalid'))
+    const store = useCasesStore()
+    await store.loadDetail('1')
+    await expect(store.updateCase('1', {} as never)).rejects.toThrow()
+    expect(store.detail?.serial_number).toBeNull()
+  })
 })

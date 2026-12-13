@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.services.cases import CaseStatus
 
@@ -34,6 +34,7 @@ class CaseEmailRead(BaseModel):
     sender: str
     subject: str
     snippet: str | None
+    body: str | None
     received_at: datetime
 
 
@@ -50,6 +51,27 @@ class CasePage(BaseModel):
 
 class CaseStatusUpdate(BaseModel):
     status: CaseStatus
+
+
+class CaseUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    customer_name: str | None = Field(default=None, max_length=255)
+    customer_email: EmailStr | None = None
+    product_name: str | None = Field(default=None, max_length=255)
+    product_model: str | None = Field(default=None, max_length=255)
+    serial_number: str | None = Field(default=None, max_length=128)
+    purchase_date: date | None = None
+    proof_of_purchase: bool | None = None
+    issue_description: str | None = Field(default=None, max_length=2000)
+    desired_resolution: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def blank_is_none(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
 
 class CaseStats(BaseModel):

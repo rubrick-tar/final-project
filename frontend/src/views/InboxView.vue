@@ -292,8 +292,9 @@ onBeforeUnmount(() => clearTimeout(timer))
           </p>
         </div>
         <div class="rounded-card bg-paper-2 p-4">
-          <h3 class="text-base font-semibold text-ink">Preview</h3>
-          <p class="mt-1 text-ink-2 [overflow-wrap:anywhere]">{{ store.selected.snippet || 'No preview available.' }}</p>
+          <h3 class="text-base font-semibold text-ink">Message</h3>
+          <Skeleton v-if="store.bodyLoading" class="mt-2" height="4rem" aria-label="Loading message" />
+          <p v-else class="mt-1 max-h-96 overflow-y-auto whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{{ store.body || store.selected.snippet || 'No text available.' }}</p>
         </div>
         <div class="rounded-card bg-paper-2 p-4">
           <h3 class="text-base font-semibold text-ink">AI summary</h3>
