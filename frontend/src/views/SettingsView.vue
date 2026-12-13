@@ -6,7 +6,6 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
 import Skeleton from 'primevue/skeleton'
-import WarrantyRules from '../components/WarrantyRules.vue'
 import { isAxiosError } from 'axios'
 import { getErrorMessage } from '../services/errors'
 import { validatePassword } from '../services/validation'
@@ -218,7 +217,15 @@ onMounted(() => {
       </ul>
     </section>
 
-    <WarrantyRules />
+    <section class="mt-6 rounded-card bg-paper-2 p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-ink">Warranty rules</h2>
+          <p class="mt-1 text-sm text-ink-2">Set how long the warranty lasts for each product or product category.</p>
+        </div>
+        <Button as="router-link" to="/settings/warranty-rules" label="Add rules" class="w-36" />
+      </div>
+    </section>
 
     <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Change password</h2>

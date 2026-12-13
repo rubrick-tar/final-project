@@ -43,6 +43,34 @@ async def create_rule(
     return rule
 
 
+@router.put("/{rule_id}", response_model=WarrantyRuleRead)
+async def update_rule(
+    rule_id: UUID,
+    body: WarrantyRuleCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rule = await db.scalar(
+        select(WarrantyRule).where(WarrantyRule.id == rule_id, WarrantyRule.user_id == current_user.id)
+    )
+    if rule is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rule not found")
+    duplicate = await db.scalar(
+        select(WarrantyRule.id).where(
+            WarrantyRule.user_id == current_user.id,
+            WarrantyRule.id != rule_id,
+            func.lower(WarrantyRule.product) == body.product.lower(),
+        )
+    )
+    if duplicate:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A rule for this product already exists")
+    rule.product = body.product
+    rule.months = body.months
+    await db.commit()
+    await db.refresh(rule)
+    return rule
+
+
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_rule(rule_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rule = await db.scalar(

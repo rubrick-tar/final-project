@@ -13,6 +13,11 @@ const router = createRouter({
     { path: '/assistant', name: 'assistant', component: () => import('../views/AssistantView.vue') },
     { path: '/analytics', name: 'analytics', component: () => import('../views/AnalyticsView.vue') },
     { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
+    {
+      path: '/settings/warranty-rules',
+      name: 'warranty-rules',
+      component: () => import('../views/WarrantyRulesView.vue'),
+    },
   ],
 })
 
