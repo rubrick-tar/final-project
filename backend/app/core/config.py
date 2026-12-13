@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_max_concurrency: int = Field(default=2, ge=1, le=20)
     llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    auto_sync_enabled: bool = True
+    auto_sync_timezone: str = "Europe/Kyiv"
+    auto_sync_tick_seconds: int = Field(default=600, ge=30, le=3600)
 
     @field_validator("jwt_secret")
     @classmethod

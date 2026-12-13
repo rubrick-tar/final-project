@@ -24,6 +24,10 @@ class EmailRead(BaseModel):
     summary: str | None
 
 
+class EmailDetail(EmailRead):
+    body: str | None
+
+
 class EmailPage(BaseModel):
     items: list[EmailRead]
     total: int

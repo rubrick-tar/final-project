@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '../services/api'
-import { useWarrantyStore } from './warranty'
+import { filterRules, useWarrantyStore } from './warranty'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
+const put = vi.mocked(api.put)
 const del = vi.mocked(api.delete)
 
 function rule(id: string, product: string, months = 12) {
@@ -57,5 +58,49 @@ describe('warranty store', () => {
     await store.remove('1')
     expect(del).toHaveBeenCalledWith('/warranty-rules/1')
     expect(store.rules.map((item) => item.id)).toEqual(['2'])
+  })
+
+  it('updates a rule and keeps the list sorted', async () => {
+    get.mockResolvedValue({ data: [rule('1', 'Laptops'), rule('2', 'Printers')] })
+    put.mockResolvedValue({ data: rule('1', 'Zebra printers', 36) })
+    const store = useWarrantyStore()
+    await store.load()
+    await store.update('1', 'Zebra printers', 36)
+    expect(put).toHaveBeenCalledWith('/warranty-rules/1', { product: 'Zebra printers', months: 36 })
+    expect(store.rules.map((item) => [item.id, item.months])).toEqual([['2', 12], ['1', 36]])
+  })
+
+  it('keeps the rule unchanged when the update fails', async () => {
+    get.mockResolvedValue({ data: [rule('1', 'Printers')] })
+    put.mockRejectedValue(new Error('conflict'))
+    const store = useWarrantyStore()
+    await store.load()
+    await expect(store.update('1', 'Laptops', 6)).rejects.toThrow()
+    expect(store.rules[0].product).toBe('Printers')
+  })
+})
+
+describe('filterRules', () => {
+  const rules = [rule('1', 'Laser printer', 24), rule('2', 'Laptop', 12), rule('3', 'Headphones', 6)]
+
+  it('returns everything without filters', () => {
+    expect(filterRules(rules, '', null, null)).toHaveLength(3)
+    expect(filterRules(rules, '   ', null, null)).toHaveLength(3)
+  })
+
+  it('searches the product name ignoring case', () => {
+    expect(filterRules(rules, 'LAP', null, null).map((item) => item.id)).toEqual(['2'])
+    expect(filterRules(rules, 'pr', null, null).map((item) => item.id)).toEqual(['1'])
+  })
+
+  it('filters by a month range, both ends included', () => {
+    expect(filterRules(rules, '', 12, null).map((item) => item.id)).toEqual(['1', '2'])
+    expect(filterRules(rules, '', null, 12).map((item) => item.id)).toEqual(['2', '3'])
+    expect(filterRules(rules, '', 7, 23)).toEqual([rules[1]])
+  })
+
+  it('combines the filters and can match nothing', () => {
+    expect(filterRules(rules, 'la', 20, null).map((item) => item.id)).toEqual(['1'])
+    expect(filterRules(rules, 'la', 30, null)).toEqual([])
   })
 })

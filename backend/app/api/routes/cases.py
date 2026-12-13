@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,9 +11,9 @@ from app.database.session import get_db
 from app.llm.client import get_llm_provider
 from app.llm.provider import LLMError, LLMProvider
 from app.models import CaseEmail, Email, RmaCase, User
-from app.schemas.case import CaseDetail, CasePage, CaseRead, CaseStats, CaseStatusUpdate, ScanResult
+from app.schemas.case import CaseDetail, CasePage, CaseRead, CaseStats, CaseStatusUpdate, CaseUpdate, ScanResult
 from app.services.case_extraction import CASE_TYPES
-from app.services.cases import STATUSES, scan_emails
+from app.services.cases import STATUSES, apply_warranty, scan_emails
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -107,6 +108,23 @@ async def get_case(case_id: UUID, current_user: User = Depends(get_current_user)
         from_attributes=True,
     )
     return detail
+
+
+@router.patch("/{case_id}", response_model=CaseRead)
+async def update_case(
+    case_id: UUID,
+    body: CaseUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    case = await get_owned_case(db, case_id, current_user)
+    for name, value in body.model_dump(exclude_unset=True).items():
+        if name != "proof_of_purchase" or value is not None:
+            setattr(case, name, value)
+    await apply_warranty(db, case, datetime.now(timezone.utc).date())
+    await db.commit()
+    await db.refresh(case)
+    return case
 
 
 @router.patch("/{case_id}/status", response_model=CaseRead)

@@ -87,17 +87,43 @@ def test_unknown_product_or_no_rules_requires_manual_review():
     assert check_warranty(Case(), [], TODAY).status == "Requires Manual Review"
 
 
-def test_conflicting_rules_require_manual_review():
-    rules = [Rule("Printer", 24), Rule("Laser", 12)]
-    result = check_warranty(Case(), rules, TODAY)
+def test_equally_specific_rules_with_different_months_require_manual_review():
+    rules = [Rule("Printer", 24), Rule("Scanner", 12)]
+    result = check_warranty(Case(product_name="Printer Scanner"), rules, TODAY)
 
-    assert result.status == "Requires Manual Review" and "Laser" in result.reasons[0]
+    assert result.status == "Requires Manual Review" and "Scanner" in result.reasons[0]
 
 
-def test_matching_rules_with_the_same_length_are_not_a_conflict():
+def test_the_more_specific_rule_wins():
+    rules = [Rule("Printer", 24), Rule("Laser Printer", 36)]
+    result = check_warranty(Case(purchase_date=date(2024, 1, 10)), rules, TODAY)
+
+    assert result.status == "Potentially Eligible" and "36-month" in result.reasons[0]
+
+
+def test_a_rule_naming_the_exact_model_wins():
+    rules = [Rule("Printer", 24), Rule("Laser Printer LP-200", 12)]
+    result = check_warranty(Case(purchase_date=date(2024, 1, 10)), rules, TODAY)
+
+    assert result.status == "Expired" and "12-month" in result.reasons[0]
+
+
+def test_matching_rules_with_the_same_months_are_not_a_conflict():
     rules = [Rule("Printer", 24), Rule("Laser Printer", 24)]
 
     assert check_warranty(Case(), rules, TODAY).status == "Potentially Eligible"
+
+
+def test_a_rule_found_inside_the_product_beats_a_longer_rule_that_only_contains_it():
+    rules = [Rule("Printer", 24), Rule("Laser Printer LP-200 Pro", 6)]
+
+    assert "24-month" in check_warranty(Case(), rules, TODAY).reasons[0]
+
+
+def test_a_longer_rule_is_used_when_nothing_matches_inside_the_product():
+    result = check_warranty(Case(product_name="Printer", product_model=None), [Rule("Printer HP", 18)], TODAY)
+
+    assert "18-month" in result.reasons[0]
 
 
 def test_rule_matching_ignores_case_and_uses_the_model_too():

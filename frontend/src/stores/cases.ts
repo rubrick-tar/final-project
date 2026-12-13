@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
-import type { CaseDetail, CaseFilters, CasePage, CaseStats, RmaCase, ScanResult } from '../types/case'
+import type { CaseChanges, CaseDetail, CaseFilters, CasePage, CaseStats, RmaCase, ScanResult } from '../types/case'
 
 export const CASE_PAGE_SIZE = 20
 
@@ -86,6 +86,13 @@ export const useCasesStore = defineStore('cases', () => {
     if (detail.value?.id === id) detail.value = { ...detail.value, ...data }
   }
 
+  async function updateCase(id: string, changes: CaseChanges) {
+    const { data } = await api.patch<RmaCase>(`/cases/${id}`, changes)
+    items.value = items.value.map((item) => (item.id === id ? data : item))
+    const { data: fresh } = await api.get<CaseDetail>(`/cases/${id}`)
+    detail.value = fresh
+  }
+
   async function scan() {
     scanning.value = true
     try {
@@ -117,6 +124,7 @@ export const useCasesStore = defineStore('cases', () => {
     loadStats,
     loadDetail,
     setStatus,
+    updateCase,
     scan,
   }
 })

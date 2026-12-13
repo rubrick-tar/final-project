@@ -61,7 +61,10 @@ def find_rule(case: CaseFields, rules: list[RuleFields]) -> list[RuleFields]:
     if not text:
         return []
     name = (case.product_name or "").strip().lower()
-    return [rule for rule in rules if rule.product.strip().lower() in text or (name and name in rule.product.strip().lower())]
+    inside = [rule for rule in rules if rule.product.strip().lower() in text]
+    matches = inside or [rule for rule in rules if name and name in rule.product.strip().lower()]
+    longest = max((len(rule.product.strip()) for rule in matches), default=0)
+    return [rule for rule in matches if len(rule.product.strip()) == longest]
 
 
 def check_warranty(case: CaseFields, rules: list[RuleFields], today: date) -> WarrantyResult:

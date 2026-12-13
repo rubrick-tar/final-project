@@ -4,6 +4,18 @@ import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
 import type { WarrantyRule } from '../types/warranty'
 
+const byProduct = (a: WarrantyRule, b: WarrantyRule) => a.product.localeCompare(b.product)
+
+export function filterRules(rules: WarrantyRule[], query: string, minMonths: number | null, maxMonths: number | null) {
+  const text = query.trim().toLowerCase()
+  return rules.filter(
+    (rule) =>
+      (!text || rule.product.toLowerCase().includes(text)) &&
+      (minMonths === null || rule.months >= minMonths) &&
+      (maxMonths === null || rule.months <= maxMonths),
+  )
+}
+
 export const useWarrantyStore = defineStore('warranty', () => {
   const rules = ref<WarrantyRule[]>([])
   const loading = ref(false)
@@ -24,7 +36,12 @@ export const useWarrantyStore = defineStore('warranty', () => {
 
   async function add(product: string, months: number) {
     const { data } = await api.post<WarrantyRule>('/warranty-rules', { product, months })
-    rules.value = [...rules.value, data].sort((a, b) => a.product.localeCompare(b.product))
+    rules.value = [...rules.value, data].sort(byProduct)
+  }
+
+  async function update(id: string, product: string, months: number) {
+    const { data } = await api.put<WarrantyRule>(`/warranty-rules/${id}`, { product, months })
+    rules.value = rules.value.map((rule) => (rule.id === id ? data : rule)).sort(byProduct)
   }
 
   async function remove(id: string) {
@@ -32,5 +49,5 @@ export const useWarrantyStore = defineStore('warranty', () => {
     rules.value = rules.value.filter((rule) => rule.id !== id)
   }
 
-  return { rules, loading, error, load, add, remove }
+  return { rules, loading, error, load, add, update, remove }
 })

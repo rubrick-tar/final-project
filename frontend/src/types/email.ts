@@ -12,6 +12,10 @@ export interface Email {
   summary: string | null
 }
 
+export interface EmailDetail extends Email {
+  body: string | null
+}
+
 export interface EmailPage {
   items: Email[]
   total: number

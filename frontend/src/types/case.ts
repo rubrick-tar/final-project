@@ -39,11 +39,24 @@ export interface RmaCase {
   updated_at: string
 }
 
+export interface CaseChanges {
+  customer_name: string
+  customer_email: string
+  product_name: string
+  product_model: string
+  serial_number: string
+  purchase_date: string | null
+  proof_of_purchase: boolean
+  issue_description: string
+  desired_resolution: string
+}
+
 export interface CaseEmail {
   id: string
   sender: string
   subject: string
   snippet: string | null
+  body: string | null
   received_at: string
 }
 

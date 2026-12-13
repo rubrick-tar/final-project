@@ -18,7 +18,7 @@ from app.llm.provider import (
     LLMUnavailableError,
 )
 from app.models import ConnectedAccount, Email, User
-from app.schemas.email import DraftRead, DraftRequest, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
+from app.schemas.email import DraftRead, DraftRequest, EmailDetail, EmailPage, EmailRead, ReplyRead, ReplyRequest, SendRead, SendRequest, SpamUpdate, SummaryRead, SyncResult
 from app.services.cases import case_context
 from app.services.email_reply import generate_reply, reply_subject
 from app.services.email_summary import summarize_email
@@ -112,7 +112,7 @@ async def list_emails(
     return EmailPage(items=result.scalars().all(), total=total, limit=limit, offset=offset)
 
 
-@router.get("/{email_id}", response_model=EmailRead)
+@router.get("/{email_id}", response_model=EmailDetail)
 async def read_email(email_id: UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     email = await get_owned_email(db, email_id, current_user)
     return email

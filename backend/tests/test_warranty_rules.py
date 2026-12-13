@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 
 from tests.test_emails import OTHER, register_and_login
@@ -39,6 +41,47 @@ async def test_duplicate_product_is_rejected_case_insensitively(client):
     await create(client, headers, "Printers")
 
     assert (await create(client, headers, "PRINTERS", 6)).status_code == 409
+
+
+async def test_update_rule_changes_product_and_months(client):
+    _, headers = await register_and_login(client, USER)
+    rule_id = (await create(client, headers, "Printers", 24)).json()["id"]
+
+    updated = await client.put(f"/api/warranty-rules/{rule_id}", json={"product": "  Laser printers ", "months": 36}, headers=headers)
+    listed = await client.get("/api/warranty-rules", headers=headers)
+
+    assert updated.status_code == 200
+    assert (updated.json()["product"], updated.json()["months"]) == ("Laser printers", 36)
+    assert [(rule["product"], rule["months"]) for rule in listed.json()] == [("Laser printers", 36)]
+
+
+async def test_update_rule_may_keep_its_own_name_but_not_take_another(client):
+    _, headers = await register_and_login(client, USER)
+    first = (await create(client, headers, "Printers", 24)).json()["id"]
+    await create(client, headers, "Laptops", 12)
+
+    assert (await client.put(f"/api/warranty-rules/{first}", json={"product": "PRINTERS", "months": 6}, headers=headers)).status_code == 200
+    assert (await client.put(f"/api/warranty-rules/{first}", json={"product": "laptops", "months": 6}, headers=headers)).status_code == 409
+
+
+@pytest.mark.parametrize("body", [{"product": "", "months": 12}, {"product": "A", "months": 0}, {"product": "A", "months": 121}, {"months": 12}])
+async def test_update_rule_rejects_invalid_data(client, body):
+    _, headers = await register_and_login(client, USER)
+    rule_id = (await create(client, headers)).json()["id"]
+
+    assert (await client.put(f"/api/warranty-rules/{rule_id}", json=body, headers=headers)).status_code == 422
+
+
+async def test_update_rule_is_private_and_needs_authentication(client):
+    _, mine = await register_and_login(client, USER)
+    _, theirs = await register_and_login(client, OTHER)
+    rule_id = (await create(client, mine)).json()["id"]
+    body = {"product": "Hacked", "months": 1}
+
+    assert (await client.put(f"/api/warranty-rules/{rule_id}", json=body)).status_code == 401
+    assert (await client.put(f"/api/warranty-rules/{rule_id}", json=body, headers=theirs)).status_code == 404
+    assert (await client.put(f"/api/warranty-rules/{uuid4()}", json=body, headers=mine)).status_code == 404
+    assert (await client.get("/api/warranty-rules", headers=mine)).json()[0]["product"] == "Printers"
 
 
 async def test_delete_rule_and_missing_rule(client):

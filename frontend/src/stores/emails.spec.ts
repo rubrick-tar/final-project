@@ -156,10 +156,11 @@ describe('emails store', () => {
 
   it('clears the selection when the email disappears', async () => {
     get.mockResolvedValueOnce({ data: { items: [email('1')], total: 1, limit: 25, offset: 0 } })
+    get.mockResolvedValueOnce({ data: { ...email('1'), body: 'Full text' } })
     get.mockResolvedValueOnce({ data: { items: [], total: 0, limit: 25, offset: 0 } })
     const store = useEmailsStore()
     await store.load()
-    store.select('1')
+    await store.select('1')
     expect(store.selected?.id).toBe('1')
     await store.load()
     expect(store.selectedId).toBeNull()
@@ -195,5 +196,47 @@ describe('emails store', () => {
     expect(post).toHaveBeenCalledWith('/emails/1/reply', { style: 'formal' })
     expect(post).toHaveBeenCalledWith('/emails/1/draft', { body: 'Hello', subject: 'Re: Report' })
     expect(post).toHaveBeenCalledWith('/emails/1/send', { body: 'Hello', subject: 'Re: Report', confirm: true })
+  })
+
+  it('loads the full text of the selected email', async () => {
+    get.mockResolvedValueOnce({ data: { ...email('1'), body: 'Line one\nLine two' } })
+    const store = useEmailsStore()
+    const pending = store.select('1')
+    expect(store.bodyLoading).toBe(true)
+    await pending
+    expect(get).toHaveBeenCalledWith('/emails/1')
+    expect(store.body).toBe('Line one\nLine two')
+    expect(store.bodyLoading).toBe(false)
+  })
+
+  it('clears the text when the selection is cleared and does not fetch', async () => {
+    get.mockResolvedValueOnce({ data: { ...email('1'), body: 'Text' } })
+    const store = useEmailsStore()
+    await store.select('1')
+    get.mockClear()
+    await store.select(null)
+    expect(get).not.toHaveBeenCalled()
+    expect(store.body).toBeNull()
+    expect(store.bodyLoading).toBe(false)
+  })
+
+  it('falls back to no text when loading fails', async () => {
+    get.mockRejectedValueOnce(new Error('offline'))
+    const store = useEmailsStore()
+    await store.select('1')
+    expect(store.body).toBeNull()
+    expect(store.bodyLoading).toBe(false)
+  })
+
+  it('ignores a slow answer for an email that is no longer selected', async () => {
+    let finishFirst: (value: unknown) => void = () => {}
+    get.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)) as never)
+    get.mockResolvedValueOnce({ data: { ...email('2'), body: 'Second' } })
+    const store = useEmailsStore()
+    const first = store.select('1')
+    await store.select('2')
+    finishFirst({ data: { ...email('1'), body: 'First' } })
+    await first
+    expect(store.body).toBe('Second')
   })
 })

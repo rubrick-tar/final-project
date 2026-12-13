@@ -3,13 +3,14 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.database.session import get_db
-from app.models import User
-from app.schemas.gmail import AuthorizeUrl, ConnectedAccountRead
+from app.models import ConnectedAccount, User
+from app.schemas.gmail import AccountSettings, AuthorizeUrl, ConnectedAccountRead
 from app.services import gmail as gmail_service
 
 router = APIRouter(prefix="/gmail", tags=["gmail"])
@@ -44,6 +45,26 @@ async def callback(
 @router.get("/accounts", response_model=list[ConnectedAccountRead])
 async def list_accounts(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await gmail_service.list_accounts(db, current_user.id)
+
+
+@router.patch("/accounts/{account_id}", response_model=ConnectedAccountRead)
+async def update_account_settings(
+    account_id: UUID,
+    body: AccountSettings,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    account = await db.scalar(
+        select(ConnectedAccount).where(ConnectedAccount.id == account_id, ConnectedAccount.user_id == current_user.id)
+    )
+    if account is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Account not found")
+    account.sync_schedule = body.sync_schedule
+    account.auto_scan = body.auto_scan
+    account.sync_error = None
+    await db.commit()
+    await db.refresh(account)
+    return account
 
 
 @router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)

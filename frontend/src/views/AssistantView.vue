@@ -29,12 +29,42 @@ const toolLabels: Record<string, string> = {
   search_cases: 'Searched cases',
   get_case: 'Opened a case',
   update_case_status: 'Proposed a status change',
+  check_warranty_for: 'Checked a warranty',
+  get_attention_list: 'Checked what needs attention',
+  draft_info_requests: 'Prepared replies asking for missing information',
+  scan_new_emails: 'Scanned new emails',
+  close_stale_cases: 'Looked for cases to close',
 }
 
+
+interface BatchDraft {
+  number: number
+  customer: string
+  missing: string[]
+  body: string
+}
+
+function draftsOf(approval: Approval): BatchDraft[] {
+  const drafts = approval.arguments.drafts
+  return Array.isArray(drafts) ? (drafts as BatchDraft[]) : []
+}
+
+interface StaleCase {
+  number: number
+  customer: string | null
+  days_waiting: number
+}
+
+function staleCasesOf(approval: Approval): StaleCase[] {
+  const cases = approval.arguments.cases
+  return Array.isArray(cases) ? (cases as StaleCase[]) : []
+}
 
 function approvalTitle(approval: Approval) {
   if (approval.tool_name === 'save_email_draft') return 'Save this reply as a Gmail draft?'
   if (approval.tool_name === 'update_case_status') return 'Change the status of this case?'
+  if (approval.tool_name === 'save_email_drafts') return `Save ${draftsOf(approval).length} replies as Gmail drafts?`
+  if (approval.tool_name === 'close_cases') return `Close ${staleCasesOf(approval).length} cases?`
   return `Allow ${approval.tool_name}?`
 }
 
@@ -173,6 +203,19 @@ onMounted(() => store.loadConversations())
         <p v-else-if="approval.tool_name === 'update_case_status'" class="mt-2 text-sm text-ink-2">
           Case #{{ approval.arguments.number }} will be set to {{ approval.arguments.status }}.
         </p>
+        <ul v-else-if="approval.tool_name === 'save_email_drafts'" class="mt-2 max-h-80 space-y-3 overflow-auto">
+          <li v-for="draft in draftsOf(approval)" :key="draft.number" class="rounded-2xl bg-paper-2 p-3 text-sm">
+            <p class="font-medium text-ink">Case #{{ draft.number }} · {{ draft.customer }}</p>
+            <p class="text-ink-2">Asks for: {{ draft.missing.join(', ') }}</p>
+            <p class="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{{ draft.body }}</p>
+          </li>
+        </ul>
+        <ul v-else-if="approval.tool_name === 'close_cases'" class="mt-2 max-h-80 space-y-2 overflow-auto">
+          <li v-for="item in staleCasesOf(approval)" :key="item.number" class="rounded-2xl bg-paper-2 p-3 text-sm">
+            <p class="font-medium text-ink">Case #{{ item.number }} · {{ item.customer || 'Unknown customer' }}</p>
+            <p class="text-ink-2">No answer for {{ item.days_waiting }} {{ item.days_waiting === 1 ? 'day' : 'days' }}</p>
+          </li>
+        </ul>
         <div class="mt-3 flex justify-end gap-2">
           <Button label="Reject" severity="secondary" variant="outlined" :disabled="!!resolving" @click="resolve(approval, 'reject')" />
           <Button label="Approve" :loading="resolving === approval.id" :disabled="!!resolving" @click="resolve(approval, 'approve')" />

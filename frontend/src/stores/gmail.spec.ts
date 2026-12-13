@@ -4,14 +4,23 @@ import { api } from '../services/api'
 import { useGmailStore } from './gmail'
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   setAuthFailureHandler: vi.fn(),
 }))
 
 const get = vi.mocked(api.get)
+const patch = vi.mocked(api.patch)
 const del = vi.mocked(api.delete)
 
-const account = (id: string) => ({ id, email_address: `${id}@gmail.com`, created_at: '2026-01-01T00:00:00Z' })
+const account = (id: string) => ({
+  id,
+  email_address: `${id}@gmail.com`,
+  created_at: '2026-01-01T00:00:00Z',
+  sync_schedule: 'off',
+  auto_scan: false,
+  last_synced_at: null,
+  sync_error: null,
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -49,5 +58,24 @@ describe('gmail store', () => {
     await store.load()
     await expect(store.disconnect('a')).rejects.toThrow()
     expect(store.accounts).toHaveLength(1)
+  })
+
+  it('saves the sync settings of one account', async () => {
+    get.mockResolvedValue({ data: [account('a'), account('b')] })
+    patch.mockResolvedValue({ data: { ...account('a'), sync_schedule: 'every_3h', auto_scan: true } })
+    const store = useGmailStore()
+    await store.load()
+    await store.saveSync('a', 'every_3h', true)
+    expect(patch).toHaveBeenCalledWith('/gmail/accounts/a', { sync_schedule: 'every_3h', auto_scan: true })
+    expect(store.accounts.map((item) => item.sync_schedule)).toEqual(['every_3h', 'off'])
+  })
+
+  it('keeps the settings when saving fails', async () => {
+    get.mockResolvedValue({ data: [account('a')] })
+    patch.mockRejectedValue(new Error('offline'))
+    const store = useGmailStore()
+    await store.load()
+    await expect(store.saveSync('a', 'hourly', false)).rejects.toThrow()
+    expect(store.accounts[0].sync_schedule).toBe('off')
   })
 })

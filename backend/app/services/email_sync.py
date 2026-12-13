@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,4 +62,7 @@ async def sync_emails(
         created += stored
         if page_token is None:
             break
+    account.last_synced_at = datetime.now(timezone.utc)
+    account.sync_error = None
+    await db.commit()
     return created
