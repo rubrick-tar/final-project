@@ -2,9 +2,11 @@
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
+import Select from 'primevue/select'
 import Skeleton from 'primevue/skeleton'
 import { isAxiosError } from 'axios'
 import { getErrorMessage } from '../services/errors'
@@ -12,6 +14,7 @@ import { validatePassword } from '../services/validation'
 import { useAuthStore } from '../stores/auth'
 import { useGmailStore } from '../stores/gmail'
 import { useToastStore } from '../stores/toast'
+import { SYNC_SCHEDULES, type ConnectedAccount, type SyncSchedule } from '../types/gmail'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -24,6 +27,25 @@ const gmailError = ref('')
 const connecting = ref(false)
 const confirmingId = ref<string | null>(null)
 const disconnectingId = ref<string | null>(null)
+const savingSyncId = ref<string | null>(null)
+
+function lastSynced(account: ConnectedAccount) {
+  return account.last_synced_at
+    ? new Date(account.last_synced_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Never'
+}
+
+async function changeSync(account: ConnectedAccount, schedule: SyncSchedule, autoScan: boolean) {
+  savingSyncId.value = account.id
+  try {
+    await gmail.saveSync(account.id, schedule, autoScan)
+    toast.push('Automatic sync settings saved.')
+  } catch (e) {
+    toast.push(getErrorMessage(e, 'Could not save the sync settings.'), 'error')
+  } finally {
+    savingSyncId.value = null
+  }
+}
 
 const fullName = ref('')
 const loading = ref(false)
@@ -190,11 +212,8 @@ onMounted(() => {
         No Gmail accounts connected yet. Connect one to sync your mail.
       </p>
       <ul v-else class="mt-4">
-        <li
-          v-for="account in gmail.accounts"
-          :key="account.id"
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3 last:border-b-0"
-        >
+        <li v-for="account in gmail.accounts" :key="account.id" class="border-b border-rule py-3 last:border-b-0">
+          <div class="flex flex-wrap items-center justify-between gap-3">
           <span class="min-w-0 truncate text-sm text-ink">{{ account.email_address }}</span>
           <span v-if="confirmingId === account.id" class="flex items-center gap-2">
             <Button
@@ -213,6 +232,39 @@ onMounted(() => {
             />
           </span>
           <Button v-else label="Disconnect" class="w-36" severity="secondary" variant="outlined" @click="confirmingId = account.id" />
+          </div>
+          <div class="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+            <div class="flex flex-col gap-1">
+              <label :for="`sync-${account.id}`" class="text-sm font-medium text-ink-2">Automatic sync</label>
+              <Select
+                :model-value="account.sync_schedule"
+                :input-id="`sync-${account.id}`"
+                :options="SYNC_SCHEDULES"
+                option-label="label"
+                option-value="value"
+                size="small"
+                class="w-60"
+                :disabled="savingSyncId === account.id"
+                @update:model-value="(value: SyncSchedule) => changeSync(account, value, account.auto_scan)"
+              />
+            </div>
+            <div class="flex items-center gap-2 pb-2">
+              <Checkbox
+                :model-value="account.auto_scan"
+                :input-id="`scan-${account.id}`"
+                binary
+                :disabled="account.sync_schedule === 'off' || savingSyncId === account.id"
+                @update:model-value="(value: boolean) => changeSync(account, account.sync_schedule, value)"
+              />
+              <label :for="`scan-${account.id}`" class="text-sm text-ink-2">Scan new emails automatically</label>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-muted">
+            Last synced: {{ lastSynced(account) }}. Scanning uses the AI model, so it spends tokens.
+          </p>
+          <Message v-if="account.sync_error" severity="error" size="small" variant="simple" class="mt-1">
+            Automatic sync is paused. {{ account.sync_error }} Syncing manually or saving these settings resumes it.
+          </Message>
         </li>
       </ul>
     </section>

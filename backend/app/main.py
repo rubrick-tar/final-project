@@ -1,10 +1,26 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
 from app.api.routes import agent, analytics, auth, cases, emails, gmail, users, warranty_rules
+from app.core.config import get_settings
+from app.services.auto_sync import auto_sync_loop
 
-app = FastAPI(title="AI MailMate API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(auto_sync_loop()) if get_settings().auto_sync_enabled else None
+    yield
+    if task is not None:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="AI MailMate API", lifespan=lifespan)
 
 
 @app.middleware("http")

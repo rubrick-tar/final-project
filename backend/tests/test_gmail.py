@@ -156,7 +156,7 @@ async def test_accounts_list_is_isolated_and_hides_tokens(client, google):
     theirs = (await client.get("/api/gmail/accounts", headers=other_headers)).json()
 
     assert [item["email_address"] for item in mine] == ["gmail@example.com"]
-    assert set(mine[0]) == {"id", "email_address", "created_at"}
+    assert set(mine[0]) == {"id", "email_address", "created_at", "sync_schedule", "auto_scan", "last_synced_at", "sync_error"}
     assert theirs == []
 
 
