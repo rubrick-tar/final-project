@@ -108,14 +108,14 @@ onMounted(() => store.load())
       <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="save">
         <div class="flex min-w-48 flex-1 flex-col gap-1">
           <label for="rule-product" class="text-sm font-medium text-ink-2">Product or category</label>
-          <InputText id="rule-product" v-model="product" maxlength="255" autocomplete="off" fluid />
+          <InputText id="rule-product" v-model="product" size="small" maxlength="255" autocomplete="off" fluid />
         </div>
         <div class="flex flex-col gap-1">
           <label for="rule-months" class="text-sm font-medium text-ink-2">Months</label>
-          <InputNumber v-model="months" input-id="rule-months" :min="1" :max="120" show-buttons class="w-36" />
+          <InputNumber v-model="months" input-id="rule-months" size="small" :min="1" :max="120" show-buttons fluid class="w-24" />
         </div>
-        <Button type="submit" :label="editingId ? 'Save changes' : 'Add rule'" class="w-36" :loading="saving" />
-        <Button v-if="editingId" label="Cancel" severity="secondary" variant="outlined" :disabled="saving" @click="resetForm" />
+        <Button type="submit" :label="editingId ? 'Save changes' : 'Add rule'" size="small" class="w-32" :loading="saving" />
+        <Button v-if="editingId" label="Cancel" size="small" severity="secondary" variant="outlined" :disabled="saving" @click="resetForm" />
       </form>
       <Message v-if="formError" severity="error" size="small" variant="simple" class="mt-2">{{ formError }}</Message>
     </section>
@@ -124,17 +124,17 @@ onMounted(() => store.load())
       <div class="flex flex-wrap items-end gap-3" role="search">
         <div class="flex min-w-48 flex-1 flex-col gap-1">
           <label for="filter-query" class="text-sm font-medium text-ink-2">Search by name</label>
-          <InputText id="filter-query" v-model="query" autocomplete="off" fluid />
+          <InputText id="filter-query" v-model="query" size="small" autocomplete="off" fluid />
         </div>
         <div class="flex flex-col gap-1">
           <label for="filter-min" class="text-sm font-medium text-ink-2">From (months)</label>
-          <InputNumber v-model="minMonths" input-id="filter-min" :min="1" :max="120" class="w-28" />
+          <InputNumber v-model="minMonths" input-id="filter-min" size="small" :min="1" :max="120" fluid class="w-24" />
         </div>
         <div class="flex flex-col gap-1">
           <label for="filter-max" class="text-sm font-medium text-ink-2">To (months)</label>
-          <InputNumber v-model="maxMonths" input-id="filter-max" :min="1" :max="120" class="w-28" />
+          <InputNumber v-model="maxMonths" input-id="filter-max" size="small" :min="1" :max="120" fluid class="w-24" />
         </div>
-        <Button v-if="filtering" label="Clear filters" severity="secondary" variant="text" @click="clearFilters" />
+        <Button v-if="filtering" label="Clear filters" size="small" severity="secondary" variant="text" @click="clearFilters" />
       </div>
 
       <div v-if="store.loading && !store.rules.length" class="mt-4 space-y-3" aria-label="Loading warranty rules">
