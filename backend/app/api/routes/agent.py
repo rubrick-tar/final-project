@@ -169,6 +169,24 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
             except (HTTPException, ValueError):
                 failed.append(item.get("number"))
         return {"saved": saved, "failed": failed}
+    if approval.tool_name == "close_cases":
+        items = arguments.get("cases")
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Approval has invalid arguments")
+        closed, skipped = [], []
+        for item in items:
+            try:
+                key = UUID(str(item.get("case_id")))
+            except ValueError:
+                skipped.append(item.get("number"))
+                continue
+            case = await db.scalar(select(RmaCase).where(RmaCase.id == key, RmaCase.user_id == user.id))
+            if case is None or case.status != "Waiting for Information":
+                skipped.append(item.get("number"))
+                continue
+            case.status = "Closed"
+            closed.append(case.number)
+        return {"closed": closed, "skipped": skipped}
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown action")
 
 

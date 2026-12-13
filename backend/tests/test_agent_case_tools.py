@@ -1,10 +1,11 @@
+import json
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy import select, update
 
 from app.core.encryption import encrypt_token
-from app.llm.provider import LLMRateLimitError
+from app.llm.provider import LLMRateLimitError, LLMUnavailableError
 from app.models import ActionApproval, CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
 from app.services.warranty import add_months
 from tests.test_agent_email_tools import run, script
@@ -315,3 +316,125 @@ async def test_batch_approval_skips_foreign_or_broken_drafts(client, session_mak
     assert result.json()["result"] == {"saved": [{"number": 1, "draft_id": "d1"}], "failed": [2, 3, 4]}
     assert [call[2] for call in provider.calls] == ["Please send the serial number."]
     assert invalid.status_code == 422
+
+
+CASE_JSON = json.dumps({"case_type": "Warranty Claim", "product_name": "printer"})
+
+
+async def test_scan_creates_cases_from_unchecked_emails_only_once(client, session_maker, script):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    await add_email(session_maker, user_id, "m1")
+    foreign = await add_email(session_maker, other_id, "m2")
+    script.llm.reply = CASE_JSON
+
+    first = await run(client, headers, script, "scan_new_emails")
+    again = await run(client, headers, script, "scan_new_emails")
+
+    assert (first["scanned"], first["cases_created"], first["remaining"]) == (1, 1, 0)
+    assert again["scanned"] == 0 and script.llm.calls == 1
+    async with session_maker() as db:
+        assert (await db.get(Email, foreign)).case_checked_at is None
+
+
+async def test_scan_respects_the_limit_and_reports_what_remains(client, session_maker, script):
+    user_id, headers = await login(client)
+    await add_email(session_maker, user_id, "m1", received_day=1)
+    await add_email(session_maker, user_id, "m2", received_day=2)
+    script.llm.reply = CASE_JSON
+
+    result = await run(client, headers, script, "scan_new_emails", limit=0)
+
+    assert (result["scanned"], result["remaining"]) == (1, 1)
+
+
+async def test_scan_reports_a_busy_or_unavailable_ai_service(client, session_maker, script):
+    user_id, headers = await login(client)
+    await add_email(session_maker, user_id, "m1")
+    script.llm.error = LLMRateLimitError("busy")
+    assert (await run(client, headers, script, "scan_new_emails"))["stopped_by_limit"] is True
+
+    script.llm.error = LLMUnavailableError("down")
+    assert await run(client, headers, script, "scan_new_emails") == "The AI service is not available now. Try again later."
+
+
+async def set_age(session_maker, case_id, days):
+    async with session_maker() as db:
+        await db.execute(update(RmaCase).where(RmaCase.id == case_id).values(updated_at=datetime.now(timezone.utc) - timedelta(days=days)))
+        await db.commit()
+
+
+async def test_close_stale_waits_for_one_approval_then_closes_only_still_waiting_cases(client, session_maker, script):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    old = await add_case(session_maker, user_id, 1, status="Waiting for Information", customer_name="Anna")
+    recent = await add_case(session_maker, user_id, 2, status="Waiting for Information")
+    not_waiting = await add_case(session_maker, user_id, 3, status="New")
+    foreign = await add_case(session_maker, other_id, 4, status="Waiting for Information")
+    for case_id, days in ((old, 20), (recent, 3), (not_waiting, 30), (foreign, 30)):
+        await set_age(session_maker, case_id, days)
+
+    result = await run(client, headers, script, "close_stale_cases")
+
+    assert result["status"] == "pending_approval" and result["cases"] == [1] and result["stopped_by_limit"] is False
+    async with session_maker() as db:
+        assert (await db.get(RmaCase, old)).status == "Waiting for Information"
+        approval = (await db.execute(select(ActionApproval))).scalar_one()
+        assert approval.arguments["cases"][0]["days_waiting"] == 20
+        (await db.get(RmaCase, old)).status = "Under Review"
+        await db.commit()
+
+    approved = await client.post(f"/api/agent/approvals/{approval.id}/approve", headers=headers)
+
+    assert approved.json()["result"] == {"closed": [], "skipped": [1]}
+    async with session_maker() as db:
+        assert (await db.get(RmaCase, old)).status == "Under Review"
+
+
+async def test_close_stale_approval_closes_the_waiting_cases(client, session_maker, script):
+    user_id, headers = await login(client)
+    first = await add_case(session_maker, user_id, 1, status="Waiting for Information")
+    second = await add_case(session_maker, user_id, 2, status="Waiting for Information")
+    await set_age(session_maker, first, 15)
+    await set_age(session_maker, second, 30)
+
+    result = await run(client, headers, script, "close_stale_cases", days=14)
+    approved = await client.post(f"/api/agent/approvals/{result['approval_id']}/approve", headers=headers)
+
+    assert result["cases"] == [2, 1]
+    assert approved.json()["result"] == {"closed": [2, 1], "skipped": []}
+    async with session_maker() as db:
+        assert {(await db.get(RmaCase, case_id)).status for case_id in (first, second)} == {"Closed"}
+
+
+async def test_close_stale_with_nothing_to_close_creates_no_approval(client, session_maker, script):
+    user_id, headers = await login(client)
+    recent = await add_case(session_maker, user_id, 1, status="Waiting for Information")
+    await set_age(session_maker, recent, 2)
+
+    result = await run(client, headers, script, "close_stale_cases", days=14)
+
+    assert result == "No case has been waiting for the customer's answer for 14 days or more."
+    async with session_maker() as db:
+        assert (await db.execute(select(ActionApproval))).first() is None
+
+
+async def test_close_approval_ignores_foreign_or_broken_items(client, session_maker):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    foreign = await add_case(session_maker, other_id, 1, status="Waiting for Information")
+    own = await add_case(session_maker, user_id, 2, status="Waiting for Information")
+    items = [{"case_id": str(foreign), "number": 1}, {"case_id": "nope", "number": 5}, {"case_id": str(own), "number": 2}]
+    async with session_maker() as db:
+        good = ActionApproval(user_id=user_id, tool_name="close_cases", arguments={"cases": items})
+        broken = ActionApproval(user_id=user_id, tool_name="close_cases", arguments={"cases": "all"})
+        db.add_all([good, broken])
+        await db.commit()
+
+    result = await client.post(f"/api/agent/approvals/{good.id}/approve", headers=headers)
+    invalid = await client.post(f"/api/agent/approvals/{broken.id}/approve", headers=headers)
+
+    assert result.json()["result"] == {"closed": [2], "skipped": [1, 5]}
+    assert invalid.status_code == 422
+    async with session_maker() as db:
+        assert (await db.get(RmaCase, foreign)).status == "Waiting for Information"

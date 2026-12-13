@@ -13,7 +13,7 @@ from app.models import CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
 from app.services import email_reply
 from app.services.approvals import request_approval
 from app.services.case_extraction import _date as parse_date
-from app.services.cases import MISSING_LABELS, STATUSES, case_context
+from app.services.cases import MISSING_LABELS, STATUSES, case_context, scan_emails
 from app.services.warranty import add_months, check_warranty, find_rule
 
 CASE_NOT_FOUND = "Case not found."
@@ -25,6 +25,10 @@ OPEN_CASES_LIMIT = 200
 STALE_DAYS = 7
 ENDING_DAYS = 30
 BATCH_LIMIT = 10
+SCAN_LIMIT = 10
+MAX_SCAN = 20
+STALE_CLOSE_DAYS = 14
+MAX_CLOSE_DAYS = 365
 TERM_ONLY_NOTE = "Only the warranty term was checked. The serial number and proof of purchase still have to be provided."
 
 
@@ -311,6 +315,58 @@ async def draft_info_requests(
     return {**approval, "cases": [draft["number"] for draft in drafts], "failed": failed, "stopped_by_limit": busy}
 
 
+async def scan_new_emails(ctx: RunContext[AgentDeps], limit: int = SCAN_LIMIT) -> dict | str:
+    """Read the emails that have not been checked yet and create cases from warranty, return, repair and replacement requests. Use it before looking at the cases when the user wants the newest mail to be taken into account. It handles the oldest unchecked emails first, so check the remaining count and run it again if needed.
+
+    Args:
+        limit: How many emails to check, from 1 to 20.
+    """
+    try:
+        return await scan_emails(ctx.deps.db, ctx.deps.user_id, ctx.deps.llm, max(1, min(limit, MAX_SCAN)))
+    except LLMError:
+        return "The AI service is not available now. Try again later."
+
+
+async def close_stale_cases(ctx: RunContext[AgentDeps], days: int = STALE_CLOSE_DAYS) -> dict | str:
+    """Find cases that wait for information and where the customer has not answered for at least the given number of days, and propose to close all of them in one approval. Nothing changes until the user approves.
+
+    Args:
+        days: How many days the customer has been silent, from 1 to 365.
+    """
+    days = max(1, min(days, MAX_CLOSE_DAYS))
+    now = datetime.now(UTC)
+    cases = (
+        (
+            await ctx.deps.db.execute(
+                select(RmaCase)
+                .where(
+                    RmaCase.user_id == ctx.deps.user_id,
+                    RmaCase.status == "Waiting for Information",
+                    RmaCase.updated_at <= now - timedelta(days=days),
+                )
+                .order_by(RmaCase.updated_at, RmaCase.id)
+                .limit(MAX_RESULTS + 1)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not cases:
+        return f"No case has been waiting for the customer's answer for {days} days or more."
+    chosen = cases[:MAX_RESULTS]
+    items = [
+        {
+            "case_id": str(case.id),
+            "number": case.number,
+            "customer": case.customer_name or case.customer_email,
+            "days_waiting": (now - case.updated_at).days,
+        }
+        for case in chosen
+    ]
+    approval = await request_approval(ctx.deps, "close_cases", {"cases": items})
+    return {**approval, "cases": [item["number"] for item in items], "stopped_by_limit": len(cases) > MAX_RESULTS}
+
+
 CASE_TOOLS = [
     search_cases,
     get_case,
@@ -318,4 +374,6 @@ CASE_TOOLS = [
     check_warranty_for,
     get_attention_list,
     draft_info_requests,
+    scan_new_emails,
+    close_stale_cases,
 ]
