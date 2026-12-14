@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
-from app.api.routes import agent, analytics, auth, cases, emails, gmail, users, warranty_rules
+from app.api.routes import agent, analytics, auth, cases, emails, gmail, sales_records, users, warranty_rules
 from app.core.config import get_settings
 from app.services.auto_sync import auto_sync_loop
 
@@ -42,6 +42,7 @@ app.include_router(agent.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(warranty_rules.router, prefix="/api")
 app.include_router(cases.router, prefix="/api")
+app.include_router(sales_records.router, prefix="/api")
 
 
 @app.exception_handler(DataError)

@@ -7,6 +7,7 @@ from app.models.conversation import Conversation
 from app.models.email import Email
 from app.models.refresh_token import RefreshToken
 from app.models.rma_case import CaseEmail, RmaCase, WarrantyRule
+from app.models.sales_record import SaleRecord
 from app.models.user import User
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "Email",
     "RefreshToken",
     "RmaCase",
+    "SaleRecord",
     "User",
     "WarrantyRule",
 ]
