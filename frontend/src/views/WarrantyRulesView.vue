@@ -9,10 +9,13 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
+import CsvImport from '../components/CsvImport.vue'
 import { getErrorMessage } from '../services/errors'
 import { useToastStore } from '../stores/toast'
 import { filterRules, useWarrantyStore } from '../stores/warranty'
 import type { WarrantyRule } from '../types/warranty'
+
+const rulesExample = 'product,months\nLaser printer,24\nLaptop,12\nHeadphones,6\n'
 
 const store = useWarrantyStore()
 const toast = useToastStore()
@@ -118,6 +121,17 @@ onMounted(() => store.load())
         <Button v-if="editingId" label="Cancel" size="small" severity="secondary" variant="outlined" :disabled="saving" @click="resetForm" />
       </form>
       <Message v-if="formError" severity="error" size="small" variant="simple" class="mt-2">{{ formError }}</Message>
+    </section>
+
+    <section class="mt-6 rounded-card bg-paper-2 p-6" aria-label="Import rules">
+      <h2 class="text-base font-semibold text-ink">Import from CSV</h2>
+      <CsvImport
+        class="mt-3"
+        :importer="store.importCsv"
+        columns="product, months"
+        :example="rulesExample"
+        file-name="warranty-rules-example.csv"
+      />
     </section>
 
     <section class="mt-6 rounded-card bg-paper-2 p-6" aria-label="Your rules">

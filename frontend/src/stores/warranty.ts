@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '../services/api'
 import { getErrorMessage } from '../services/errors'
+import type { CsvImportResult } from '../types/imports'
 import type { WarrantyRule } from '../types/warranty'
 
 const byProduct = (a: WarrantyRule, b: WarrantyRule) => a.product.localeCompare(b.product)
@@ -49,5 +50,11 @@ export const useWarrantyStore = defineStore('warranty', () => {
     rules.value = rules.value.filter((rule) => rule.id !== id)
   }
 
-  return { rules, loading, error, load, add, update, remove }
+  async function importCsv(content: string, dryRun: boolean) {
+    const { data } = await api.post<CsvImportResult>('/warranty-rules/import', { content, dry_run: dryRun })
+    if (!dryRun) await load()
+    return data
+  }
+
+  return { rules, loading, error, load, add, update, remove, importCsv }
 })
