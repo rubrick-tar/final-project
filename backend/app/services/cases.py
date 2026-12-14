@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.llm.provider import LLMError, LLMNotConfiguredError, LLMProvider, LLMRateLimitError, LLMUnavailableError
 from app.models import CaseEmail, ConnectedAccount, Email, RmaCase, WarrantyRule
 from app.services.case_extraction import CASE_CREATING_TYPES, CaseExtraction, extract_case_data
-from app.services.warranty import check_warranty
+from app.services.sales import reconcile
+from app.services.warranty import WarrantyResult, check_warranty, missing_info
 
 CaseStatus = Literal[
     "New", "Waiting for Information", "Under Review", "Approved", "Rejected", "In Repair", "Resolved", "Closed"
@@ -81,7 +82,12 @@ def _merge(case: RmaCase, data: CaseExtraction) -> None:
 
 async def apply_warranty(db: AsyncSession, case: RmaCase, today: date) -> None:
     rules = list((await db.execute(select(WarrantyRule).where(WarrantyRule.user_id == case.user_id))).scalars())
-    result = check_warranty(case, rules, today)
+    registry = await reconcile(db, case)
+    if registry.conflict:
+        result = WarrantyResult("Requires Manual Review", [registry.conflict], missing_info(case))
+    else:
+        result = check_warranty(case, rules, today)
+        result.reasons = [*result.reasons, *registry.notes]
     case.warranty_status = result.status
     case.warranty_reasons = result.reasons
     case.missing_info = result.missing

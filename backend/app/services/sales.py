@@ -1,12 +1,13 @@
 import re
 import uuid
+from dataclasses import dataclass, field
 from datetime import date
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import SaleRecord
+from app.models import RmaCase, SaleRecord
 from app.services.csv_import import RowError, parse_date, read_rows
 
 COLUMNS = ("serial_number", "product", "model", "sold_on", "channel", "order_number", "customer_email")
@@ -88,3 +89,45 @@ async def import_sales(
                 db.add(SaleRecord(user_id=user_id, **record))
         await db.commit()
     return created, len(existing), errors
+
+
+@dataclass
+class RegistryCheck:
+    conflict: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def _models_differ(stated: str, registered: str) -> bool:
+    first, second = compact(stated), compact(registered)
+    return first not in second and second not in first
+
+
+async def reconcile(db: AsyncSession, case: RmaCase) -> RegistryCheck:
+    key = compact(case.serial_number or "")
+    if not key:
+        return RegistryCheck()
+    record = await db.scalar(select(SaleRecord).where(SaleRecord.user_id == case.user_id, SaleRecord.serial_key == key))
+    if record is None:
+        known = await db.scalar(select(SaleRecord.id).where(SaleRecord.user_id == case.user_id).limit(1))
+        return RegistryCheck(notes=["The serial number is not in the sales registry."]) if known else RegistryCheck()
+    if case.product_name is None:
+        case.product_name = record.product
+    if case.product_model is None:
+        case.product_model = record.model
+    registered = " ".join(part for part in (record.product, record.model) if part)
+    if case.product_model and record.model and _models_differ(case.product_model, record.model):
+        return RegistryCheck(
+            conflict=f"The serial number is registered as {registered}, but the case names {case.product_model}."
+        )
+    if case.purchase_date is None:
+        case.purchase_date = record.sold_on
+    elif case.purchase_date != record.sold_on:
+        return RegistryCheck(
+            conflict=(
+                f"The sales registry says it was sold on {record.sold_on.isoformat()}, "
+                f"but the case says {case.purchase_date.isoformat()}. Check which date is right."
+            )
+        )
+    case.proof_of_purchase = True
+    channel = f" via {record.channel}" if record.channel else ""
+    return RegistryCheck(notes=[f"Verified in the sales registry: sold {record.sold_on.isoformat()}{channel}."])
