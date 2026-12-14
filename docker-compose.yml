@@ -41,6 +41,38 @@ services:
     networks:
       - mailmate
 
+  test-db:
+    profiles: ["checks"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - mailmate
+
+  checks:
+    profiles: ["checks"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.checks
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CHECKS_DB_URL: postgresql://test:test@test-db:5432/postgres
+      REPORTS_DIR: /reports
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./reports:/reports
+    depends_on:
+      - test-db
+    networks:
+      - mailmate
+
 volumes:
   pgdata:
 
