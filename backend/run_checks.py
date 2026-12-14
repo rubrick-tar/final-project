@@ -13,7 +13,7 @@ import asyncpg
 ROOT = Path(__file__).resolve().parent
 REPORTS = Path(os.environ.get("REPORTS_DIR", ROOT.parent / "reports"))
 SERVER = os.environ.get("CHECKS_DB_URL", "postgresql://test:test@localhost:5433/postgres")
-DATABASES = {"tests": "mailmate_test", "extraction": "mailmate_evals", "agent": "mailmate_evals", "redteam": "mailmate_pentest"}
+DATABASES = {"tests": "warrantydesk_test", "extraction": "warrantydesk_evals", "agent": "warrantydesk_evals", "redteam": "warrantydesk_pentest"}
 STAGES = ("tests", "extraction", "agent", "redteam")
 DEFAULTS = {
     "JWT_SECRET": "checks-secret-key-with-at-least-32-bytes!",
@@ -65,11 +65,11 @@ def stage_command(stage: str, args) -> list[str]:
     prices = ["--price-in", str(args.price_in), "--price-out", str(args.price_out)]
     pause = os.environ.get("EVAL_DELAY", "10")
     if stage == "tests":
-        return [sys.executable, "-m", "pytest", "-q"]
+        return [sys.executable, "-m", "pytest", "-q", "-o", "console_output_style=count"]
     if stage == "extraction":
         return [sys.executable, "-m", "evals.run", "--delay", pause, "--json", str(REPORTS / "extraction.json"), *prices]
     if stage == "agent":
-        return [sys.executable, "-m", "evals.agent_run", "--delay", pause, "--json", str(REPORTS / "agent.json"), *prices]
+        return [sys.executable, "-m", "evals.agent_run", "--delay", pause, "--json", str(REPORTS / "agent.json"), *prices, *(["--all"] if args.all else [])]
     return [sys.executable, "-m", "redteam.run", str(REPORTS / "redteam.json")]
 
 
@@ -129,6 +129,7 @@ def write_summary(codes: dict) -> bool:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run every check of the project.")
     parser.add_argument("stages", nargs="*", help="stages to run, all when omitted")
+    parser.add_argument("--all", action="store_true", help="run every agent scenario, not only the core ones")
     parser.add_argument("--quick", action="store_true", help="skip the slow pytest stage")
     parser.add_argument("--price-in", type=float, default=float(os.environ.get("EVAL_PRICE_IN", 0)), help="USD per 1M input tokens")
     parser.add_argument("--price-out", type=float, default=float(os.environ.get("EVAL_PRICE_OUT", 0)), help="USD per 1M output tokens")

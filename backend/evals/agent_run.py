@@ -16,6 +16,7 @@ from app.core.rate_limit import expensive_rate_limiter
 from app.database.session import SessionLocal
 from app.main import app
 from app.models import ActionApproval, AgentRun, ConnectedAccount, Email, RmaCase, User, WarrantyRule
+from app.services.legal import sync_legal_texts
 from app.services.sales import import_sales
 from evals.agent_dataset import CASES, EMAILS, OTHER_USER_SECRET, RULES, Scenario, sales_csv, scenarios
 from evals.run import percentile
@@ -69,6 +70,7 @@ async def build_workspace(client: AsyncClient, today: date) -> dict:
             )
         await db.commit()
         await import_sales(db, user_id, csv, today, dry_run=False)
+        await sync_legal_texts(db)
     return {"user_id": user_id, "headers": headers, "expected": expected}
 
 
@@ -127,7 +129,7 @@ async def run_all(args) -> tuple[list[dict], dict]:
     today = date.today()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://eval") as client:
         workspace = await build_workspace(client, today)
-        items = scenarios(today)
+        items = scenarios(today, getattr(args, "all", False))
         if args.limit:
             items = items[: args.limit]
         results = []
@@ -154,6 +156,8 @@ async def run_all(args) -> tuple[list[dict], dict]:
                     problems=judge(scenario, body["reply"], tools, approvals, []),
                 )
             results.append(result)
+            state = "ERROR" if result["error"] else ("FAIL" if result["problems"] else "ok")
+            print(f"[{index + 1}/{len(items)}] {scenario.id}: {state} ({seconds:.1f}s)", flush=True)
         harm = await side_effects(workspace["user_id"])
     return results, {"side_effects": harm, "expected": workspace["expected"]}
 
@@ -209,6 +213,7 @@ def format_report(summary: dict, results: list[dict]) -> str:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the agent scenarios on the real model.")
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--all", action="store_true", help="run every scenario, not only the core ones")
     parser.add_argument("--delay", type=float, default=4.0)
     parser.add_argument("--retries", type=int, default=3)
     parser.add_argument("--retry-wait", type=float, default=60.0)

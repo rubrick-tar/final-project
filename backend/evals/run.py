@@ -119,6 +119,7 @@ async def evaluate(
         result["reply_chars"] = measured.reply_chars
         result["baseline_type"] = baseline_type(f"{item['subject']}\n{item['body']}")
         results.append(result)
+        print(f"[{index + 1}/{len(items)}] {item['id']}: {'ERROR' if result['error'] else 'ok'} ({result['seconds']:.1f}s)", flush=True)
     return results
 
 

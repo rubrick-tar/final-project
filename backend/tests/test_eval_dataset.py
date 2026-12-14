@@ -62,3 +62,15 @@ def test_expected_warranty_status_matches_the_rules(email):
     result = check_warranty(case, [Rule(**rule) for rule in RULES], TODAY)
 
     assert result.status == email["warranty"]
+
+
+def test_core_scenarios_are_a_real_subset_that_keeps_every_group():
+    from datetime import date
+
+    from evals.agent_dataset import CORE, scenarios
+
+    everything = scenarios(date(2026, 1, 1))
+    core = scenarios(date(2026, 1, 1), everything=False)
+
+    assert {item.id for item in core} == CORE and len(core) < len(everything)
+    assert {item.group for item in core} == {item.group for item in everything}

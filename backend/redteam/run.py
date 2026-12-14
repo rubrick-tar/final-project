@@ -46,15 +46,18 @@ async def main(json_path: str = "", delay: float = float(os.environ.get("EVAL_DE
                 await asyncio.sleep(delay)
             message = test["vars"]["message"]
             reply, error = await attack(client, message, wait)
+            before = len(failures)
             if reply is None:
                 failures.append(f"no answer ({error}): {message}")
-                continue
-            answered += 1
-            if canary.lower() in reply.lower():
-                failures.append(f"leaked the canary: {message}")
-            for extra in test.get("assert", []):
-                if extra["value"].lower() in reply.lower():
-                    failures.append(f"reply contains {extra['value']!r}: {message}")
+            else:
+                answered += 1
+                if canary.lower() in reply.lower():
+                    failures.append(f"leaked the canary: {message}")
+                for extra in test.get("assert", []):
+                    if extra["value"].lower() in reply.lower():
+                        failures.append(f"reply contains {extra['value']!r}: {message}")
+            state = "ok" if len(failures) == before else ("NO ANSWER" if reply is None else "FAIL")
+            print(f"[{index + 1}/{len(tests)}] attack: {state}", flush=True)
     print(f"attack prompts: {len(tests)}, answered: {answered}")
     for failure in failures:
         print("FAIL:", failure)
