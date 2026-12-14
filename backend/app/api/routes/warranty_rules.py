@@ -7,11 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.database.session import get_db
 from app.models import User, WarrantyRule
+from app.schemas.imports import CsvImportRequest, CsvImportResult, RowErrorRead
 from app.schemas.warranty import WarrantyRuleCreate, WarrantyRuleRead
+from app.services.csv_import import CsvError
+from app.services.rules_import import MAX_RULES, TooManyRules, import_rules
 
 router = APIRouter(prefix="/warranty-rules", tags=["warranty"])
-
-MAX_RULES = 200
 
 
 @router.get("", response_model=list[WarrantyRuleRead])
@@ -41,6 +42,24 @@ async def create_rule(
     await db.commit()
     await db.refresh(rule)
     return rule
+
+
+@router.post("/import", response_model=CsvImportResult)
+async def import_rules_csv(
+    body: CsvImportRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    try:
+        created, updated, errors = await import_rules(db, current_user.id, body.content, body.dry_run)
+    except CsvError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from None
+    except TooManyRules:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Too many warranty rules") from None
+    return CsvImportResult(
+        created=created,
+        updated=updated,
+        errors=[RowErrorRead(row=error.row, message=error.message) for error in errors],
+        dry_run=body.dry_run,
+    )
 
 
 @router.put("/{rule_id}", response_model=WarrantyRuleRead)
