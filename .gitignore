@@ -1,6 +1,7 @@
 # Environment and secrets
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -30,3 +31,4 @@ pgdata/
 .idea/
 .DS_Store
 *.log
+reports/

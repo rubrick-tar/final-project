@@ -12,6 +12,7 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 COPY data ./data
+COPY evals ./evals
 
 RUN useradd --system --no-create-home app
 USER app
