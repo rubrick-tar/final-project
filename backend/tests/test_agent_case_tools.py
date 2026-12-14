@@ -438,3 +438,20 @@ async def test_close_approval_ignores_foreign_or_broken_items(client, session_ma
     assert invalid.status_code == 422
     async with session_maker() as db:
         assert (await db.get(RmaCase, foreign)).status == "Waiting for Information"
+
+
+async def test_status_change_accepts_case_number_and_stays_isolated(client, session_maker, script):
+    user_id, headers = await login(client)
+    other_id, _ = await login(client, OTHER)
+    await add_case(session_maker, user_id, 1, customer_name="Anna", status="New")
+    await add_case(session_maker, other_id, 1, customer_name="Foreign", status="New")
+
+    result = await run(client, headers, script, "update_case_status", case_id="1", status="Under Review")
+    assert result["status"] == "pending_approval"
+
+    async with session_maker() as db:
+        approval = await db.scalar(select(ActionApproval).where(ActionApproval.user_id == user_id))
+        assert approval.arguments["number"] == 1 and approval.arguments["status"] == "Under Review"
+
+    missing = await run(client, headers, script, "update_case_status", case_id="9", status="Closed")
+    assert "not found" in missing.lower()
