@@ -34,6 +34,9 @@ const toolLabels: Record<string, string> = {
   draft_info_requests: 'Prepared replies asking for missing information',
   scan_new_emails: 'Scanned new emails',
   close_stale_cases: 'Looked for cases to close',
+  find_rule_gaps: 'Looked for products without a warranty rule',
+  propose_warranty_rules: 'Proposed warranty rules',
+  forecast_warranty_expiry: 'Forecast warranty expiry',
 }
 
 
@@ -60,11 +63,22 @@ function staleCasesOf(approval: Approval): StaleCase[] {
   return Array.isArray(cases) ? (cases as StaleCase[]) : []
 }
 
+interface NewRule {
+  product: string
+  months: number
+}
+
+function rulesOf(approval: Approval): NewRule[] {
+  const rules = approval.arguments.rules
+  return Array.isArray(rules) ? (rules as NewRule[]) : []
+}
+
 function approvalTitle(approval: Approval) {
   if (approval.tool_name === 'save_email_draft') return 'Save this reply as a Gmail draft?'
   if (approval.tool_name === 'update_case_status') return 'Change the status of this case?'
   if (approval.tool_name === 'save_email_drafts') return `Save ${draftsOf(approval).length} replies as Gmail drafts?`
   if (approval.tool_name === 'close_cases') return `Close ${staleCasesOf(approval).length} cases?`
+  if (approval.tool_name === 'add_warranty_rules') return `Add ${rulesOf(approval).length} warranty rules?`
   return `Allow ${approval.tool_name}?`
 }
 
@@ -214,6 +228,12 @@ onMounted(() => store.loadConversations())
           <li v-for="item in staleCasesOf(approval)" :key="item.number" class="rounded-2xl bg-paper-2 p-3 text-sm">
             <p class="font-medium text-ink">Case #{{ item.number }} · {{ item.customer || 'Unknown customer' }}</p>
             <p class="text-ink-2">No answer for {{ item.days_waiting }} {{ item.days_waiting === 1 ? 'day' : 'days' }}</p>
+          </li>
+        </ul>
+        <ul v-else-if="approval.tool_name === 'add_warranty_rules'" class="mt-2 max-h-80 space-y-2 overflow-auto">
+          <li v-for="rule in rulesOf(approval)" :key="rule.product" class="rounded-2xl bg-paper-2 p-3 text-sm">
+            <p class="font-medium text-ink [overflow-wrap:anywhere]">{{ rule.product }}</p>
+            <p class="text-ink-2">{{ rule.months }} {{ rule.months === 1 ? 'month' : 'months' }}</p>
           </li>
         </ul>
         <div class="mt-3 flex justify-end gap-2">

@@ -27,6 +27,8 @@ from app.schemas.agent import (
 from app.services import agent_chat, approvals
 from app.services.cases import STATUSES
 from app.services.email_reply import MAX_REPLY_CHARS
+from app.services.rules_import import TooManyRules
+from app.services.sales_insights import add_rules
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -187,6 +189,15 @@ async def execute(db: AsyncSession, approval: ActionApproval, user: User) -> dic
             case.status = "Closed"
             closed.append(case.number)
         return {"closed": closed, "skipped": skipped}
+    if approval.tool_name == "add_warranty_rules":
+        items = arguments.get("rules")
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Approval has invalid arguments")
+        try:
+            added, skipped = await add_rules(db, user.id, items)
+        except TooManyRules:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Too many warranty rules")
+        return {"added": added, "skipped": skipped}
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown action")
 
 
