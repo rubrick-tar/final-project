@@ -12,7 +12,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     networks:
-      - mailmate
+      - warrantydesk
 
   backend:
     build: ./backend
@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
     networks:
-      - mailmate
+      - warrantydesk
 
   frontend:
     build: ./frontend
@@ -39,7 +39,7 @@ services:
     restart: unless-stopped
     mem_limit: 384m
     networks:
-      - mailmate
+      - warrantydesk
 
   test-db:
     profiles: ["checks"]
@@ -51,7 +51,7 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     networks:
-      - mailmate
+      - warrantydesk
 
   checks:
     profiles: ["checks"]
@@ -71,10 +71,10 @@ services:
     depends_on:
       - test-db
     networks:
-      - mailmate
+      - warrantydesk
 
 volumes:
   pgdata:
 
 networks:
-  mailmate:
+  warrantydesk:
