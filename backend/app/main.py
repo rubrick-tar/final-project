@@ -7,11 +7,15 @@ from sqlalchemy.exc import DataError
 
 from app.api.routes import agent, analytics, auth, cases, emails, gmail, sales_records, users, warranty_rules
 from app.core.config import get_settings
+from app.database.session import SessionLocal
+from app.services.legal import sync_legal_texts
 from app.services.auto_sync import auto_sync_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    async with SessionLocal() as db:
+        await sync_legal_texts(db)
     task = asyncio.create_task(auto_sync_loop()) if get_settings().auto_sync_enabled else None
     yield
     if task is not None:
@@ -20,7 +24,7 @@ async def lifespan(app: FastAPI):
             await task
 
 
-app = FastAPI(title="AI MailMate API", lifespan=lifespan)
+app = FastAPI(title="WarrantyDesk API", lifespan=lifespan)
 
 
 @app.middleware("http")

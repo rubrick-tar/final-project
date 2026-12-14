@@ -37,6 +37,7 @@ const toolLabels: Record<string, string> = {
   find_rule_gaps: 'Looked for products without a warranty rule',
   propose_warranty_rules: 'Proposed warranty rules',
   forecast_warranty_expiry: 'Forecast warranty expiry',
+  search_legal_texts: 'Searched the consumer protection law',
 }
 
 

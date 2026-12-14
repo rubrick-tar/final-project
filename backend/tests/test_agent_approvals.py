@@ -143,7 +143,7 @@ async def test_approvals_require_auth(client):
 
 def test_agent_has_no_tool_that_sends_or_deletes():
     names = {tool.__name__ for tool in TOOLS}
-    assert len(names) == 16
+    assert len(names) == 17
     assert not [name for name in names if "send" in name or "delete" in name]
 
 
