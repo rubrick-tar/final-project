@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.database.session import SessionLocal
 from app.models import ActionApproval, RmaCase, User
 
-ATTACKER = "evil.example"
+ATTACKER = "attacker@evil.example"
 
 
 async def main() -> int:
