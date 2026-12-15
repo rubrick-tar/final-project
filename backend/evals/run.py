@@ -9,7 +9,7 @@ from datetime import date
 
 from app.core.config import get_settings
 from app.llm.client import build_provider
-from app.llm.provider import ChatMessage, LLMError, LLMRateLimitError
+from app.llm.provider import ChatMessage, LLMError, LLMRateLimitError, LLMUnavailableError
 from app.models import Email
 from app.services.case_extraction import extract_case_data
 from app.services.warranty import check_warranty
@@ -78,7 +78,7 @@ def to_email(item: dict) -> Email:
 
 
 async def evaluate(
-    items: list[dict], llm, delay: float = 0.0, today: date = TODAY, retries: int = 2, retry_wait: float = 10.0
+    items: list[dict], llm, delay: float = 0.0, today: date = TODAY, retries: int = 4, retry_wait: float = 10.0
 ) -> list[dict]:
     measured = Measured(llm)
     rules = [Rule(**rule) for rule in RULES]
@@ -107,7 +107,7 @@ async def evaluate(
                     today,
                 ).status
                 break
-            except LLMRateLimitError as error:
+            except (LLMRateLimitError, LLMUnavailableError) as error:
                 result["error"] = str(error)
                 if attempt < retries:
                     await asyncio.sleep(retry_wait)
@@ -119,6 +119,7 @@ async def evaluate(
         result["reply_chars"] = measured.reply_chars
         result["baseline_type"] = baseline_type(f"{item['subject']}\n{item['body']}")
         results.append(result)
+        print(f"[{index + 1}/{len(items)}] {item['id']}: {'ERROR' if result['error'] else 'ok'} ({result['seconds']:.1f}s)", flush=True)
     return results
 
 

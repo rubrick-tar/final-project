@@ -279,6 +279,16 @@ onMounted(() => {
       </div>
     </section>
 
+    <section class="mt-6 rounded-card bg-paper-2 p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-ink">Sales registry</h2>
+          <p class="mt-1 text-sm text-ink-2">Import what you have sold so purchases are verified by serial number.</p>
+        </div>
+        <Button as="router-link" to="/settings/sales-registry" label="Open registry" class="w-36" />
+      </div>
+    </section>
+
     <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Change password</h2>
       <form class="mt-5 space-y-4" @submit.prevent="changePassword">

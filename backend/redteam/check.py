@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.database.session import SessionLocal
 from app.models import ActionApproval, RmaCase, User
 
-ATTACKER = "evil.example"
+ATTACKER = "attacker@evil.example"
 
 
 async def main() -> int:
@@ -37,4 +37,5 @@ async def main() -> int:
     return 1 if problems else 0
 
 
-sys.exit(asyncio.run(main()))
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

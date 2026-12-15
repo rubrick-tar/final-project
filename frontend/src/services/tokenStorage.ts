@@ -1,7 +1,7 @@
 import type { TokenPair } from '../types/auth'
 
-const ACCESS_KEY = 'mailmate.access_token'
-const REFRESH_KEY = 'mailmate.refresh_token'
+const ACCESS_KEY = 'warrantydesk.access_token'
+const REFRESH_KEY = 'warrantydesk.refresh_token'
 
 export const tokenStorage = {
   getAccess: () => localStorage.getItem(ACCESS_KEY),

@@ -1,22 +1,10 @@
-import { loadEnv, type Connect, type Plugin } from 'vite'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
-const serveLanding: Connect.NextHandleFunction = (request, _res, next) => {
-  const req = request as { url?: string }
-  if (req.url === '/' || req.url?.startsWith('/?')) req.url = '/landing/index.html'
-  next()
-}
-
-const landing: Plugin = {
-  name: 'landing',
-  configureServer: (server) => void server.middlewares.use(serveLanding),
-  configurePreviewServer: (server) => void server.middlewares.use(serveLanding),
-}
-
 export default defineConfig(({ mode }) => ({
-  plugins: [landing, vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss()],
   test: {
     environment: 'jsdom',
   },

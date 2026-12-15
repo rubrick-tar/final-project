@@ -78,6 +78,21 @@ describe('warranty store', () => {
     await expect(store.update('1', 'Laptops', 6)).rejects.toThrow()
     expect(store.rules[0].product).toBe('Printers')
   })
+
+  it('checks a rules file without reloading and reloads after a real import', async () => {
+    post.mockResolvedValue({ data: { created: 1, updated: 1, errors: [], dry_run: true } })
+    get.mockResolvedValue({ data: [rule('1', 'Printers')] })
+    const store = useWarrantyStore()
+
+    const checked = await store.importCsv('csv', true)
+    expect(post).toHaveBeenCalledWith('/warranty-rules/import', { content: 'csv', dry_run: true })
+    expect(checked.updated).toBe(1)
+    expect(get).not.toHaveBeenCalled()
+
+    await store.importCsv('csv', false)
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(store.rules).toHaveLength(1)
+  })
 })
 
 describe('filterRules', () => {

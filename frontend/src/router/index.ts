@@ -18,6 +18,11 @@ const router = createRouter({
       name: 'warranty-rules',
       component: () => import('../views/WarrantyRulesView.vue'),
     },
+    {
+      path: '/settings/sales-registry',
+      name: 'sales-registry',
+      component: () => import('../views/SalesRegistryView.vue'),
+    },
   ],
 })
 
