@@ -22,7 +22,7 @@ Vue 3, TypeScript, Tailwind CSS and PrimeVue 4 on the frontend. FastAPI, Pydanti
 
 Requirements: Docker with Compose (about 3 GB of free RAM), a Google Cloud OAuth client for Gmail, an LLM API key, and free ports 5173 (frontend) and 8000 (backend API). The database is not exposed outside Docker. Nothing else has to be installed on the host to run the application.
 
-1. Create the settings file and fill it in:
+1. Create the settings file and fill it in. A ready example of how `.env` should look in a new project is in the repository as `.env.example`; copy it and replace the placeholder values:
 
    ```bash
    cp .env.example .env

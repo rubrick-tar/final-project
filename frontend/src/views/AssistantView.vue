@@ -140,9 +140,14 @@ onMounted(() => store.loadConversations())
     <aside class="min-w-0 min-[60rem]:overflow-y-auto">
       <div class="flex items-center justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-ink">Assistant</h1>
-        <Button label="New" severity="secondary" variant="outlined" :disabled="store.sending" @click="store.newChat()">
-          <template #icon><Plus class="size-4" aria-hidden="true" /></template>
-        </Button>
+        <button
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-accent-deep hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="store.sending"
+          @click="store.newChat()"
+        >
+          <Plus class="size-3.5" aria-hidden="true" />New
+        </button>
       </div>
 
       <div v-if="store.conversationsLoading && !store.conversations.length" class="mt-4 space-y-3" aria-label="Loading conversations">
@@ -154,7 +159,11 @@ onMounted(() => store.loadConversations())
       </div>
       <p v-else-if="!store.conversations.length" class="mt-4 text-sm text-muted">No conversations yet.</p>
       <ul v-else class="mt-4" aria-label="Conversations">
-        <li v-for="conversation in store.conversations" :key="conversation.id" class="flex items-center gap-1">
+        <li
+          v-for="conversation in store.conversations"
+          :key="conversation.id"
+          class="mb-2 flex items-center gap-1 rounded-full bg-paper py-0.5 pl-1 pr-1 shadow-[0_1px_3px_oklch(35%_0.1_290/0.28)] ring-1 ring-rule"
+        >
           <Button
             :label="conversation.title || 'Untitled'"
             :severity="conversation.id === store.activeId ? undefined : 'secondary'"
@@ -244,7 +253,7 @@ onMounted(() => store.loadConversations())
       </div>
 
       <Message v-if="store.sendError" severity="error" size="small" variant="simple" class="mt-3">{{ store.sendError }}</Message>
-      <form class="mt-3 flex items-end gap-2" @submit.prevent="send">
+      <form class="mt-3 flex items-center gap-2" @submit.prevent="send">
         <Textarea
           v-model="draft"
           rows="2"

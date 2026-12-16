@@ -30,6 +30,15 @@ const emailCards = computed(() => [
   { label: 'Last 30 days', value: store.emails?.last_30_days ?? 0 },
   { label: 'Spam', value: store.emails?.spam ?? 0 },
 ])
+const emailBreakdowns = computed(() => {
+  const e = store.emails
+  if (!e) return []
+  return [
+    { title: 'By read status', items: bars({ read: e.total - e.unread, unread: e.unread }) },
+    { title: 'By folder', items: bars({ inbox: e.total, spam: e.spam }) },
+    { title: 'By age', items: bars({ 'last 30 days': e.last_30_days, older: e.total - e.last_30_days }) },
+  ]
+})
 const agentCards = computed(() => {
   const data = store.agent
   if (!data) return []
@@ -62,7 +71,7 @@ onMounted(() => {
         <p v-else-if="!cases.stats?.total" class="text-sm text-muted">No cases yet.</p>
         <template v-else>
           <dl class="grid grid-cols-2 gap-4">
-            <div v-for="card in caseCards" :key="card.label">
+            <div class="text-center" v-for="card in caseCards" :key="card.label">
               <dt class="text-sm text-ink-2">{{ card.label }}</dt>
               <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink">{{ card.value }}</dd>
             </div>
@@ -106,11 +115,21 @@ onMounted(() => {
         <p v-else-if="!store.emails?.total && !store.emails?.spam" class="text-sm text-muted">No emails yet. Sync your inbox first.</p>
         <template v-else>
           <dl class="grid grid-cols-2 gap-4 min-[40rem]:grid-cols-4">
-            <div v-for="card in emailCards" :key="card.label">
+            <div class="text-center" v-for="card in emailCards" :key="card.label">
               <dt class="text-sm text-ink-2">{{ card.label }}</dt>
               <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink">{{ card.value }}</dd>
             </div>
           </dl>
+          <template v-for="group in emailBreakdowns" :key="group.title">
+            <h3 class="mt-5 text-sm text-ink-2">{{ group.title }}</h3>
+            <ul class="mt-2 space-y-2">
+              <li v-for="item in group.items" :key="item.label" class="grid grid-cols-[10rem_1fr_2.5rem] items-center gap-3 text-sm">
+                <span class="text-ink-2">{{ item.label }}</span>
+                <ProgressBar :value="item.percent" :show-value="false" />
+                <span class="text-right font-semibold tabular-nums text-ink">{{ item.value }}</span>
+              </li>
+            </ul>
+          </template>
         </template>
         </template>
       </Card>
@@ -126,7 +145,7 @@ onMounted(() => {
       </div>
       <p v-else-if="!store.agent?.runs" class="text-sm text-muted">No assistant requests yet.</p>
       <dl v-else class="mt-3 grid grid-cols-3 gap-4">
-        <div v-for="card in agentCards" :key="card.label">
+        <div class="text-center" v-for="card in agentCards" :key="card.label">
           <dt class="text-sm text-ink-2">{{ card.label }}</dt>
           <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums" :class="card.label === 'Failed' && store.agent.errors ? 'text-error' : 'text-ink'">{{ card.value }}</dd>
         </div>

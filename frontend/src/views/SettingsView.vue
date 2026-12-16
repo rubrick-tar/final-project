@@ -163,22 +163,24 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-2xl">
+  <section>
     <h1 class="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
 
-    <div v-if="loading && !auth.user" class="mt-6 space-y-4 rounded-card bg-paper-2 p-6" aria-label="Loading profile">
+    <div class="mt-6 grid items-start gap-6 min-[60rem]:grid-cols-2">
+    <div class="space-y-6">
+    <div v-if="loading && !auth.user" class="space-y-4 rounded-card bg-paper-2 p-6" aria-label="Loading profile">
       <Skeleton width="6rem" height="1rem" />
       <Skeleton height="2.25rem" borderRadius="999px" />
       <Skeleton width="6rem" height="1rem" />
       <Skeleton height="2.25rem" borderRadius="999px" />
     </div>
 
-    <div v-else-if="loadError && !auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
+    <div v-else-if="loadError && !auth.user" class="rounded-card bg-paper-2 p-6">
       <Message severity="error" size="small" variant="simple">{{ loadError }}</Message>
       <Button class="mt-4" label="Try again" :loading="loading" @click="load" />
     </div>
 
-    <section v-else-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
+    <section v-else-if="auth.user" class="rounded-card bg-paper-2 p-6">
       <h2 class="text-base font-semibold text-ink">Profile</h2>
       <form class="mt-5 space-y-4" @submit.prevent="saveProfile">
         <div class="flex flex-col gap-1">
@@ -194,10 +196,50 @@ onMounted(() => {
       </form>
     </section>
 
-    <section class="mt-6 rounded-card bg-paper-2 p-6">
+    <section v-if="auth.user" class="rounded-card bg-paper-2 p-6">
+      <h2 class="text-base font-semibold text-ink">Change password</h2>
+      <form class="mt-5 space-y-4" @submit.prevent="changePassword">
+        <div class="flex flex-col gap-1">
+          <label for="settings-current-password" class="text-sm font-medium text-ink-2">Current password</label>
+          <Password
+            v-model="currentPassword"
+            input-id="settings-current-password"
+            autocomplete="current-password"
+            required
+            :disabled="changing"
+            :feedback="false"
+            toggle-mask
+            fluid
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="settings-new-password" class="text-sm font-medium text-ink-2">New password</label>
+          <Password
+            v-model="newPassword"
+            input-id="settings-new-password"
+            autocomplete="new-password"
+            required
+            :disabled="changing"
+            :feedback="false"
+            toggle-mask
+            fluid
+          />
+          <small class="text-xs text-muted">
+            At least 12 characters with an uppercase letter, a lowercase letter and a digit.
+          </small>
+        </div>
+        <p class="text-xs text-muted">Changing your password signs you out on all devices.</p>
+        <Message v-if="passwordError" severity="error" size="small" variant="simple">{{ passwordError }}</Message>
+        <Button type="submit" label="Change password" :loading="changing" />
+      </form>
+    </section>
+    </div>
+
+    <div class="space-y-6">
+    <section class="rounded-card bg-paper-2 p-6">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-ink">Gmail</h2>
-        <Button label="Connect Gmail" class="w-36" :loading="connecting" @click="connectGmail" />
+        <Button label="Connect" class="w-36" :loading="connecting" @click="connectGmail" />
       </div>
 
       <div v-if="gmailLoading && !gmail.accounts.length" class="mt-4 space-y-3" aria-label="Loading accounts">
@@ -269,62 +311,26 @@ onMounted(() => {
       </ul>
     </section>
 
-    <section class="mt-6 rounded-card bg-paper-2 p-6">
+    <section class="rounded-card bg-paper-2 p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-semibold text-ink">Warranty rules</h2>
           <p class="mt-1 text-sm text-ink-2">Set how long the warranty lasts for each product or product category.</p>
         </div>
-        <Button as="router-link" to="/settings/warranty-rules" label="Add rules" class="w-36" />
+        <Button label="Add rules" class="w-36" @click="router.push('/settings/warranty-rules')" />
       </div>
     </section>
 
-    <section class="mt-6 rounded-card bg-paper-2 p-6">
+    <section class="rounded-card bg-paper-2 p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-semibold text-ink">Sales registry</h2>
           <p class="mt-1 text-sm text-ink-2">Import what you have sold so purchases are verified by serial number.</p>
         </div>
-        <Button as="router-link" to="/settings/sales-registry" label="Open registry" class="w-36" />
+        <Button label="Open registry" class="w-36" @click="router.push('/settings/sales-registry')" />
       </div>
     </section>
-
-    <section v-if="auth.user" class="mt-6 rounded-card bg-paper-2 p-6">
-      <h2 class="text-base font-semibold text-ink">Change password</h2>
-      <form class="mt-5 space-y-4" @submit.prevent="changePassword">
-        <div class="flex flex-col gap-1">
-          <label for="settings-current-password" class="text-sm font-medium text-ink-2">Current password</label>
-          <Password
-            v-model="currentPassword"
-            input-id="settings-current-password"
-            autocomplete="current-password"
-            required
-            :disabled="changing"
-            :feedback="false"
-            toggle-mask
-            fluid
-          />
-        </div>
-        <div class="flex flex-col gap-1">
-          <label for="settings-new-password" class="text-sm font-medium text-ink-2">New password</label>
-          <Password
-            v-model="newPassword"
-            input-id="settings-new-password"
-            autocomplete="new-password"
-            required
-            :disabled="changing"
-            :feedback="false"
-            toggle-mask
-            fluid
-          />
-          <small class="text-xs text-muted">
-            At least 12 characters with an uppercase letter, a lowercase letter and a digit.
-          </small>
-        </div>
-        <p class="text-xs text-muted">Changing your password signs you out on all devices.</p>
-        <Message v-if="passwordError" severity="error" size="small" variant="simple">{{ passwordError }}</Message>
-        <Button type="submit" label="Change password" :loading="changing" />
-      </form>
-    </section>
+    </div>
+    </div>
   </section>
 </template>

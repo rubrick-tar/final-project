@@ -176,7 +176,7 @@ onMounted(reload)
         No assistant requests yet. Ask something in <RouterLink to="/assistant" class="font-semibold text-accent-deep underline">Assistant</RouterLink>.
       </p>
       <dl v-else class="grid grid-cols-3 gap-4">
-        <div v-for="card in agentCards" :key="card.label">
+        <div class="text-center" v-for="card in agentCards" :key="card.label">
           <dt class="text-sm text-ink-2">{{ card.label }}</dt>
           <dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums" :class="card.label === 'Failed' && agentStats.errors ? 'text-error' : 'text-ink'">
             {{ card.value }}

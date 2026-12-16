@@ -83,10 +83,10 @@ onBeforeUnmount(() => clearTimeout(timer))
         type="search"
         placeholder="Case number, customer or product"
         aria-label="Search cases"
-        class="w-72 max-w-full"
+        class="min-w-72 max-w-2xl flex-1"
       />
-      <Select v-model="store.filters.caseType" :options="typeOptions" option-label="label" option-value="value" aria-label="Case type" />
-      <Select v-model="store.filters.status" :options="statusOptions" option-label="label" option-value="value" aria-label="Status" />
+      <Select v-model="store.filters.caseType" :options="typeOptions" option-label="label" option-value="value" aria-label="Case type" placeholder="All types" class="w-44" />
+      <Select v-model="store.filters.status" :options="statusOptions" option-label="label" option-value="value" aria-label="Status" placeholder="All statuses" class="w-48" />
       <Button v-if="store.hasFilters" label="Clear" severity="secondary" variant="text" @click="store.resetFilters()" />
     </form>
 

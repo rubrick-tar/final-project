@@ -1,4 +1,4 @@
-@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/quicksand";
 @import "tailwindcss";
 
 @theme {
@@ -17,7 +17,7 @@
   --color-accent-ink: oklch(97% 0.01 300);
   --color-error: oklch(52% 0.19 27);
   --color-success: oklch(50% 0.12 150);
-  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Quicksand Variable", ui-sans-serif, system-ui, sans-serif;
   --radius-card: 16px;
   --shadow-card: 0 1px 2px oklch(18% 0.02 300 / 0.06);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
